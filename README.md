@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AIMail
 
-## Getting Started
+AIMail is an internal web app for company email outreach. A saved AI Campaign writes the drafts. An employee checks them before anything is sent. Approved drafts wait in the queue, and the system sends them to the email addresses on the contact list when the saved time and schedule match.
 
-First, run the development server:
+## How it works
+
+1. **Save an AI Campaign.** In Campaign & AI Setup, save the campaign goal, tone, instructions, contact list, and daily sending times. Saving automatically generates email drafts for the people on that list.
+2. **Pending Check.** Every new draft lands in Pending Check. An employee reads it, edits it if needed, and approves or removes it. Nothing is sent from this step.
+3. **Send Queue.** An approved draft moves into the Send Queue and waits for its scheduled batch.
+4. **Automatic send.** When the current time matches the saved schedule, the system sends the queued email to the Gmail or other email address on the contact list.
+
+Employees can also send one queued email immediately, or move it back to Pending Check for another review.
+
+## Main screens
+
+| Screen | What it is for |
+| --- | --- |
+| Campaign & AI Setup | Contact list plus saved AI Campaign settings. Saving generates drafts. |
+| Pending Check | Employee review before sending. |
+| Send Queue | Approved emails waiting for their schedule. |
+| Saved Contact Lists | Lists already cleaned and stored for a campaign. |
+| Saved Email Library | Emails the team can reuse in a later campaign. |
+| Activity Logs and Reports | What was approved, queued, sent, or failed. |
+
+## What changed from the old documentation
+
+The earlier write-up described a separate owner-approval step, a fixed three-times-a-day sender, and a specific email provider. The product is simpler now:
+
+- One product name: **AIMail**.
+- Saving the AI Campaign is what creates the drafts.
+- The employee check happens in **Pending Check**. Approval goes straight to the queue.
+- Sending follows the **time and schedule** saved with the campaign, then goes out to the addresses on the list.
+
+Contact cleanup, saved lists, a reusable email library, reports, and role-based access (employee, owner, admin) are still part of the app. They support the flow above. They are not a separate product.
+
+## Run locally
+
+PowerShell on this machine blocks `npm.ps1`. Use `npm.cmd` instead:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm.cmd install
+npm.cmd run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Open [http://localhost:3000](http://localhost:3000).

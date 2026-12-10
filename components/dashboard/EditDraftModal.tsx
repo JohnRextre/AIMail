@@ -23,19 +23,23 @@ import type { DraftItem, SavedEmailItem } from "./types";
 interface EditDraftModalProps {
   draft: DraftItem;
   savedEmails: SavedEmailItem[];
+  mode?: "pending" | "queue";
   onSaveAndClose: (updates: Partial<DraftItem>) => void;
   onSaveToLibrary: (updates: Partial<DraftItem>) => void;
   onSaveAndApprove: (updates: Partial<DraftItem>) => void;
   onReject: () => void;
+  onMoveBack?: () => void;
 }
 
 export function EditDraftModal({
   draft,
   savedEmails,
+  mode = "pending",
   onSaveAndClose,
   onSaveToLibrary,
   onSaveAndApprove,
   onReject,
+  onMoveBack,
 }: EditDraftModalProps) {
   const [subject, setSubject] = useState(draft.subject);
   const [fontFamily, setFontFamily] = useState("Sans Serif");
@@ -81,13 +85,15 @@ export function EditDraftModal({
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-8">
-      <div
-        aria-hidden="true"
-        onClick={() => onSaveAndClose({ subject, body: getBodyText() })}
-        className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs"
-      />
-      <div className="relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onSaveAndClose({ subject, body: getBodyText() });
+        }
+      }}
+    >
+      <div className="owner-portal-dialog relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
         {/* Gmail-style Top Title Bar */}
         <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-5 py-3.5 text-white">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -324,12 +330,14 @@ export function EditDraftModal({
               <button
                 type="button"
                 onClick={() =>
-                  onSaveAndApprove({ subject, body: getBodyText() })
+                  mode === "queue"
+                    ? onSaveAndClose({ subject, body: getBodyText() })
+                    : onSaveAndApprove({ subject, body: getBodyText() })
                 }
                 className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-2.5 text-xs font-semibold !text-white shadow-md shadow-purple-600/20 transition-opacity hover:opacity-95"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Save &amp; Approve
+                {mode === "queue" ? "Save" : "Save & Approve"}
               </button>
               <button
                 type="button"
@@ -345,11 +353,19 @@ export function EditDraftModal({
 
             <button
               type="button"
-              onClick={onReject}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
+              onClick={mode === "queue" ? onMoveBack : onReject}
+              className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-4 py-2.5 text-xs font-semibold transition-colors ${
+                mode === "queue"
+                  ? "border-purple-200 text-[#6D28D9] hover:bg-purple-50"
+                  : "border-red-200 text-red-600 hover:bg-red-50"
+              }`}
             >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Reject</span>
+              {mode === "queue" ? (
+                <Undo2 className="h-3.5 w-3.5" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              <span>{mode === "queue" ? "Move Back to Pending" : "Reject"}</span>
             </button>
           </div>
         </div>

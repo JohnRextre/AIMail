@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, Edit3, Search, Trash2 } from "lucide-react";
 import { EditDraftModal } from "./EditDraftModal";
+import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import { PaginationFooter } from "./PaginationFooter";
 import type { DraftCategory, DraftItem, SavedEmailItem } from "./types";
 
@@ -26,7 +27,10 @@ const CATEGORY_FILTERS: CategoryFilter[] = [
   "Logistics & Operations",
 ];
 
-const SHOW_OPTIONS = [5, 10, 20] as const;
+const SHOW_OPTIONS: OwnerSelectOption<number>[] = [5, 10, 20].map((count) => ({
+  value: count,
+  label: `Show ${count}`,
+}));
 
 export function PendingCheckTab({
   drafts,
@@ -160,23 +164,16 @@ export function PendingCheckTab({
               </label>
             )}
 
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#14092A]">
-              <span>Show:</span>
-              <select
+            <OwnerSelect
                 value={showLimit}
-                onChange={(e) => {
-                  setShowLimit(Number(e.target.value));
+                options={SHOW_OPTIONS}
+                onChange={(value) => {
+                  setShowLimit(value);
                   setCurrentPage(1);
                 }}
-                className="rounded-xl border border-purple-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-              >
-                {SHOW_OPTIONS.map((num) => (
-                  <option key={num} value={num}>
-                    {num}
-                  </option>
-                ))}
-              </select>
-            </label>
+                ariaLabel={`Show ${showLimit} pending drafts`}
+                containerClassName="w-[132px]"
+            />
           </div>
         </div>
 
@@ -188,14 +185,15 @@ export function PendingCheckTab({
               <button
                 key={cat}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => {
                   setCategoryFilter(cat);
                   setCurrentPage(1);
                 }}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                   isActive
-                    ? "bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] text-white shadow-sm shadow-purple-600/20"
-                    : "border border-purple-200 bg-white text-[#475569] hover:bg-purple-50 hover:text-[#14092A]"
+                    ? "owner-status-filter-active border-purple-200 bg-purple-100 text-[#6D28D9] shadow-sm"
+                    : "border-purple-100 bg-white text-[#475569] hover:bg-purple-50"
                 }`}
               >
                 {cat}

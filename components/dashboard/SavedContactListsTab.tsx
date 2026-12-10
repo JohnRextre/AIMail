@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { ContactListViewerModal } from "./ContactListViewerModal";
+import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import { PaginationFooter } from "./PaginationFooter";
 import type {
   ContactRow,
@@ -40,7 +41,12 @@ interface SavedContactListsTabProps {
   onDeleteFilteredContact: (listId: string, filteredId: string) => void;
 }
 
-const SHOW_OPTIONS = [5, 8, 10, 20] as const;
+const SHOW_OPTIONS: OwnerSelectOption<number>[] = [5, 8, 10, 20].map(
+  (count) => ({
+    value: count,
+    label: `Show ${count}`,
+  })
+);
 
 export function SavedContactListsTab({
   savedContactLists,
@@ -140,23 +146,16 @@ export function SavedContactListsTab({
           />
         </div>
 
-        <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#14092A]">
-          <span>Show:</span>
-          <select
-            value={showLimit}
-            onChange={(e) => {
-              setShowLimit(Number(e.target.value));
-              setCurrentPage(1);
-            }}
-            className="rounded-xl border border-purple-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#14092A] focus:border-[#6D28D9] focus:outline-none"
-          >
-            {SHOW_OPTIONS.map((num) => (
-              <option key={num} value={num}>
-                {num}
-              </option>
-            ))}
-          </select>
-        </label>
+        <OwnerSelect
+          value={showLimit}
+          options={SHOW_OPTIONS}
+          onChange={(value) => {
+            setShowLimit(value);
+            setCurrentPage(1);
+          }}
+          ariaLabel={`Show ${showLimit} saved contact lists`}
+          containerClassName="w-[132px]"
+        />
       </div>
 
       {/* Saved Contact Lists Cards */}

@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { PaginationFooter } from "./PaginationFooter";
+import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import type { ContactRow, FilteredContactRow } from "./types";
 
 interface ContactListViewerModalProps {
@@ -34,7 +35,12 @@ interface ContactListViewerModalProps {
   onDeleteFilteredContact?: (id: string) => void;
 }
 
-const SHOW_OPTIONS = [5, 8, 10, 20] as const;
+const SHOW_OPTIONS: OwnerSelectOption<number>[] = [5, 8, 10, 20].map(
+  (count) => ({
+    value: count,
+    label: `Show ${count}`,
+  })
+);
 
 export function ContactListViewerModal({
   title,
@@ -123,7 +129,7 @@ export function ContactListViewerModal({
           }}
           className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs"
         />
-        <div className="relative z-10 flex h-[82vh] max-h-[680px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
+        <div className="owner-portal-dialog relative z-10 flex h-[82vh] max-h-[680px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
           {/* Modal Header */}
           <div className="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-5 py-4 text-white">
             <div className="min-w-0">
@@ -222,23 +228,16 @@ export function ContactListViewerModal({
                     </button>
                   )}
 
-                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14092A]">
-                    <span>Show:</span>
-                    <select
-                      value={showLimit}
-                      onChange={(e) => {
-                        setShowLimit(Number(e.target.value));
-                        setCurrentPage(1);
-                      }}
-                      className="rounded-xl border border-purple-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#14092A] focus:border-[#6D28D9] focus:outline-none"
-                    >
-                      {SHOW_OPTIONS.map((num) => (
-                        <option key={num} value={num}>
-                          {num}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <OwnerSelect
+                    value={showLimit}
+                    options={SHOW_OPTIONS}
+                    onChange={(value) => {
+                      setShowLimit(value);
+                      setCurrentPage(1);
+                    }}
+                    ariaLabel={`Show ${showLimit} contacts`}
+                    containerClassName="w-[132px]"
+                  />
                 </div>
               )}
             </div>

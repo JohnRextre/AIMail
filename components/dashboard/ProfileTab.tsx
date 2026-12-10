@@ -1,0 +1,124 @@
+"use client";
+
+import { useRef, useState, type ChangeEvent } from "react";
+import { createPortal } from "react-dom";
+import { Camera, CheckCircle2, Eye, EyeOff, KeyRound, UserCircle2, X } from "lucide-react";
+
+export interface EmployeeProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  name: string;
+  photo: string | null;
+  email: string;
+  phone: string;
+  department: string;
+}
+
+interface ProfileTabProps {
+  profile: EmployeeProfile;
+  onSave: (profile: EmployeeProfile) => void;
+  onToast: (message: string) => void;
+  onActivity?: (action: string, detail: string) => void;
+}
+
+function initials(name: string) {
+  return name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "EM";
+}
+
+export function ProfileTab({ profile, onSave, onToast, onActivity }: ProfileTabProps) {
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [form, setForm] = useState(profile);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [photoDraft, setPhotoDraft] = useState<string | null>(null);
+  const [photoZoom, setPhotoZoom] = useState(1);
+  const [photoX, setPhotoX] = useState(0);
+  const [photoY, setPhotoY] = useState(0);
+
+  const updateForm = (updates: Partial<EmployeeProfile>) => setForm((previous) => ({ ...previous, ...updates }));
+
+  const handlePhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setPhotoDraft(URL.createObjectURL(file));
+    setPhotoZoom(1);
+    setPhotoX(0);
+    setPhotoY(0);
+  };
+
+  const applyPhoto = () => {
+    if (!photoDraft) return;
+    updateForm({ photo: photoDraft });
+    setPhotoDraft(null);
+    onActivity?.("Profile photo changed", "A new profile photo was selected and adjusted.");
+    onToast("Profile photo ready. Save your profile to keep it.");
+  };
+
+  const handleSave = () => {
+    const firstName = form.firstName.trim();
+    const lastName = form.lastName.trim();
+    if (!firstName || !lastName) {
+      onToast("Please enter your full name.");
+      return;
+    }
+    onSave({ ...form, firstName, lastName, name: `${firstName} ${lastName}` });
+    if (profile.name !== `${firstName} ${lastName}`) onActivity?.("Name changed", `Updated profile name to ${firstName} ${lastName}.`);
+    onToast("Profile updated");
+  };
+
+  const passwordChecks = [
+    { label: "At least 8 characters", valid: newPassword.length >= 8 },
+    { label: "One uppercase letter", valid: /[A-Z]/.test(newPassword) },
+    { label: "One lowercase letter", valid: /[a-z]/.test(newPassword) },
+    { label: "One number", valid: /\d/.test(newPassword) },
+    { label: "One special character (e.g. ! @ # $)", valid: /[^A-Za-z0-9]/.test(newPassword) },
+  ];
+  const passwordScore = passwordChecks.filter((check) => check.valid).length;
+  const passwordStrength = passwordScore <= 2 ? "Weak" : passwordScore <= 4 ? "Medium" : "Strong";
+  const passwordColor = passwordScore <= 2 ? "bg-red-500" : passwordScore <= 4 ? "bg-amber-500" : "bg-emerald-500";
+
+  const handlePassword = () => {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      onToast("Please complete all password fields.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      onToast("New password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      onToast("New passwords do not match.");
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    onActivity?.("Password changed", "Workspace password was updated successfully.");
+    onToast("Password updated");
+  };
+
+  const passwordField = (label: string, value: string, setValue: (value: string) => void, visible: boolean, setVisible: (value: boolean) => void) => (
+    <label className="block text-sm font-semibold text-[#14092A]">{label}<span className="relative mt-2 block"><input type={visible ? "text" : "password"} value={value} onChange={(event) => setValue(event.target.value)} className="w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 pr-11 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /><button type="button" onClick={() => setVisible(!visible)} aria-label={`Show or hide ${label}`} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#6D28D9]">{visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></span></label>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="relative overflow-hidden rounded-2xl border border-purple-500/30 bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] p-5 text-white shadow-lg shadow-purple-950/10 sm:p-6"><div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-purple-400/15 blur-3xl" /><div className="relative flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-xl font-bold">My Profile</h2><p className="mt-1 text-sm text-purple-200/80">Manage your account details, profile photo, and login security.</p></div><span className="inline-flex w-fit rounded-full border border-purple-400/30 bg-white/10 px-3.5 py-1 text-xs font-semibold text-purple-100">Active • Employee</span></div></div>
+
+      <div className="grid gap-5 lg:grid-cols-[1.1fr_1.9fr]">
+        <div className="rounded-2xl border border-purple-100/80 bg-white p-5 shadow-sm sm:p-6"><div className="flex flex-col items-center text-center"><div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#5B18E6] to-[#C084FC] text-2xl font-bold text-white ring-4 ring-purple-100">{form.photo ? <img src={form.photo} alt={`${form.name} profile`} className="h-full w-full object-cover" /> : initials(form.name)}</div><input ref={fileRef} type="file" accept="image/*" onChange={handlePhoto} className="hidden" /><div className="mt-4 flex flex-wrap justify-center gap-2"><button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-3.5 py-2 text-xs font-semibold text-white"><Camera className="h-3.5 w-3.5" /> Change Photo</button>{form.photo && <button type="button" onClick={() => updateForm({ photo: null })} className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 px-3.5 py-2 text-xs font-semibold text-[#6D28D9] hover:bg-purple-50"><X className="h-3.5 w-3.5" /> Remove Photo</button>}</div></div><div className="mt-6 space-y-3 border-t border-purple-100 pt-5 text-sm"><div className="flex justify-between gap-3"><span className="text-[#64748B]">Employee ID</span><span className="font-semibold text-[#14092A]">{form.id}</span></div><div className="flex justify-between gap-3"><span className="text-[#64748B]">Name</span><span className="text-right font-semibold text-[#14092A]">{form.name}</span></div><div className="flex justify-between gap-3"><span className="text-[#64748B]">Role</span><span className="font-semibold text-[#14092A]">Employee</span></div><div className="flex justify-between gap-3"><span className="text-[#64748B]">Company</span><span className="font-semibold text-[#14092A]">FSudoLab</span></div><div className="flex justify-between gap-3"><span className="text-[#64748B]">Sending address</span><span className="rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-[#6D28D9]">hello@fsudolab.com</span></div></div></div>
+
+        <div className="rounded-2xl border border-purple-100/80 bg-white p-5 shadow-sm sm:p-6"><div className="mb-5"><h3 className="text-base font-bold text-[#14092A]">Personal Information</h3><p className="mt-1 text-sm text-[#64748B]">Keep your employee details up to date.</p></div><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold text-[#14092A]">First Name<input value={form.firstName} onChange={(event) => updateForm({ firstName: event.target.value, name: `${event.target.value} ${form.lastName}`.trim() })} className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label><label className="text-sm font-semibold text-[#14092A]">Last Name<input value={form.lastName} onChange={(event) => updateForm({ lastName: event.target.value, name: `${form.firstName} ${event.target.value}`.trim() })} className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label><label className="text-sm font-semibold text-[#14092A]">Employee ID<input value={form.id} readOnly className="mt-2 w-full cursor-not-allowed rounded-xl border border-purple-100 bg-slate-50 px-3.5 py-3 text-sm font-semibold text-[#64748B] outline-none" /></label><label className="text-sm font-semibold text-[#14092A]">Work Email<input value={form.email} readOnly className="mt-2 w-full cursor-not-allowed rounded-xl border border-purple-100 bg-slate-50 px-3.5 py-3 text-sm text-[#64748B] outline-none" /></label><label className="text-sm font-semibold text-[#14092A]">Phone Number<input value={form.phone} onChange={(event) => updateForm({ phone: event.target.value })} placeholder="+63 9XX XXX XXXX" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label><label className="text-sm font-semibold text-[#14092A]">Department / Team<input value={form.department} onChange={(event) => updateForm({ department: event.target.value })} className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label></div><button type="button" onClick={handleSave} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-3 text-sm font-semibold text-white shadow-md shadow-purple-600/20"><CheckCircle2 className="h-4 w-4" /> Save Profile</button></div>
+      </div>
+
+      <div className="rounded-2xl border border-purple-100/80 bg-white p-5 shadow-sm sm:p-6"><div className="mb-5 flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-100 text-[#6D28D9]"><KeyRound className="h-5 w-5" /></span><div><h3 className="text-base font-bold text-[#14092A]">Account Security</h3><p className="mt-1 text-sm text-[#64748B]">Change your workspace password.</p></div></div><div className="grid gap-4 md:grid-cols-3">{passwordField("Current Password", currentPassword, setCurrentPassword, showCurrent, setShowCurrent)}{passwordField("New Password", newPassword, setNewPassword, showNew, setShowNew)}{passwordField("Confirm New Password", confirmPassword, setConfirmPassword, showConfirm, setShowConfirm)}</div>{newPassword && <div className="mt-4 rounded-xl border border-purple-100 bg-[#FAF8FF] p-3"><div className="flex items-center justify-between text-xs font-semibold"><span className="text-[#475569]">Password strength</span><span className={passwordScore <= 2 ? "text-red-600" : passwordScore <= 4 ? "text-amber-600" : "text-emerald-600"}>{passwordStrength}</span></div><div className="mt-2 flex gap-1">{[0, 1, 2, 3, 4].map((index) => <span key={index} className={`h-1.5 flex-1 rounded-full ${index < passwordScore ? passwordColor : "bg-purple-100"}`} />)}</div><div className="mt-3 grid gap-1 text-xs sm:grid-cols-2">{passwordChecks.map((check) => <span key={check.label} className={check.valid ? "text-emerald-600" : "text-[#64748B]"}>{check.valid ? "✓" : "○"} {check.label}</span>)}</div></div>}<button type="button" onClick={handlePassword} className="mt-5 inline-flex items-center gap-2 rounded-xl border border-purple-200 bg-white px-5 py-3 text-sm font-semibold text-[#6D28D9] hover:bg-purple-50"><UserCircle2 className="h-4 w-4" /> Update Password</button></div>
+
+      {photoDraft && typeof document !== "undefined" ? createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-3xl border border-purple-200 bg-white p-6 shadow-2xl"><div className="flex items-center justify-between"><div><h2 className="text-xl font-bold text-[#14092A]">Adjust Profile Photo</h2><p className="mt-1 text-sm text-[#64748B]">Zoom and position your photo before saving it.</p></div><button type="button" onClick={() => setPhotoDraft(null)} aria-label="Close photo editor" className="rounded-xl p-2 text-[#64748B] hover:bg-purple-50"><X className="h-5 w-5" /></button></div><div className="mx-auto mt-5 flex h-64 w-64 items-center justify-center overflow-hidden rounded-full bg-[#14092A] ring-4 ring-purple-100"><img src={photoDraft} alt="Profile preview" className="h-full w-full max-w-none object-cover" style={{ transform: `translate(${photoX}px, ${photoY}px) scale(${photoZoom})` }} /></div><div className="mt-5 space-y-3"><label className="block text-xs font-semibold text-[#475569]">Zoom<input type="range" min="1" max="2.5" step="0.05" value={photoZoom} onChange={(event) => setPhotoZoom(Number(event.target.value))} className="mt-1 w-full accent-[#6D28D9]" /></label><label className="block text-xs font-semibold text-[#475569]">Horizontal position<input type="range" min="-80" max="80" value={photoX} onChange={(event) => setPhotoX(Number(event.target.value))} className="mt-1 w-full accent-[#6D28D9]" /></label><label className="block text-xs font-semibold text-[#475569]">Vertical position<input type="range" min="-80" max="80" value={photoY} onChange={(event) => setPhotoY(Number(event.target.value))} className="mt-1 w-full accent-[#6D28D9]" /></label></div><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setPhotoDraft(null)} className="rounded-xl border border-purple-200 px-4 py-2.5 text-sm font-semibold text-[#475569]">Cancel</button><button type="button" onClick={applyPhoto} className="rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-4 py-2.5 text-sm font-semibold text-white">Use This Photo</button></div></div></div>, document.body) : null}
+    </div>
+  );
+}

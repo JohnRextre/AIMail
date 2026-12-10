@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "aeMAIL — AI-Automated Email Outreach System | FsudoLab",
+  title: "AIMail - AI-Email Outreach System | FSudoLab",
   description:
-    "Internal AI-powered email outreach system for FsudoLab with automated draft generation, mandatory human approval, and 3x-daily throttled sending.",
+    "AI-email outreach system for FSudoLab with AI draft writing, team check-and-approve, and flexible daily sending batches.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

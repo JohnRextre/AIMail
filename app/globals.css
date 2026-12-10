@@ -31,3 +31,216 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
 }
+
+.time-picker-wheel {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+}
+
+.time-picker-wheel::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.owner-theme-dark {
+  color-scheme: dark;
+  background: radial-gradient(ellipse at top right, #291a3d 0%, #17101f 48%, #110c18 100%) !important;
+  color: #f5effa;
+}
+
+.owner-theme-dark [class~="bg-white"],
+.owner-theme-dark [class~="bg-white/90"],
+.owner-theme-dark [class~="bg-white/95"],
+.owner-theme-dark [class~="bg-[#FCFAFF]"],
+.owner-theme-dark [class~="bg-[#FAF8FF]"] {
+  background-color: #21182c !important;
+}
+
+.owner-theme-dark [class~="bg-[#F3EFF8]"],
+.owner-theme-dark [class~="bg-[#FAF8FF]/60"],
+.owner-theme-dark [class~="bg-purple-50"],
+.owner-theme-dark [class~="bg-purple-50/60"],
+.owner-theme-dark [class~="bg-purple-50/70"],
+.owner-theme-dark [class~="bg-purple-50/50"],
+.owner-theme-dark [class~="bg-purple-100"] {
+  background-color: #30223f !important;
+}
+
+.owner-theme-dark [class~="bg-emerald-50"],
+.owner-theme-dark [class~="bg-emerald-100"] {
+  background-color: #15382f !important;
+}
+
+.owner-theme-dark [class~="bg-amber-50"],
+.owner-theme-dark [class~="bg-amber-100"] {
+  background-color: #413018 !important;
+}
+
+.owner-theme-dark [class~="bg-red-50"],
+.owner-theme-dark [class~="bg-red-100"],
+body[data-owner-theme="dark"] [class~="bg-red-50"],
+body[data-owner-theme="dark"] [class~="bg-red-100"] {
+  background-color: #45232d !important;
+}
+
+.owner-theme-dark [class~="text-amber-800"],
+.owner-theme-dark [class~="text-amber-900"],
+body[data-owner-theme="dark"] [class~="text-amber-800"],
+body[data-owner-theme="dark"] [class~="text-amber-900"] {
+  color: #fde68a !important;
+}
+
+.owner-theme-dark [class~="text-red-600"],
+.owner-theme-dark [class~="text-red-700"],
+.owner-theme-dark [class~="text-red-800"],
+body[data-owner-theme="dark"] [class~="text-red-600"],
+body[data-owner-theme="dark"] [class~="text-red-700"],
+body[data-owner-theme="dark"] [class~="text-red-800"] {
+  color: #fca5a5 !important;
+}
+
+.owner-theme-dark [class~="border-amber-200"],
+body[data-owner-theme="dark"] [class~="border-amber-200"] {
+  border-color: #80612c !important;
+}
+
+.owner-theme-dark [class~="border-red-200"],
+body[data-owner-theme="dark"] [class~="border-red-200"] {
+  border-color: #7f3b4a !important;
+}
+
+.owner-theme-dark [class~="bg-fuchsia-100"] {
+  background-color: #392344 !important;
+}
+
+.owner-theme-dark [class~="bg-slate-50"],
+.owner-theme-dark [class~="bg-slate-100"] {
+  background-color: #2b2b3a !important;
+}
+
+.owner-theme-dark [class~="text-[#14092A]"] {
+  color: #f5effa !important;
+}
+
+.owner-theme-dark [class~="text-[#475569]"],
+.owner-theme-dark [class~="text-[#64748B]"],
+.owner-theme-dark [class~="text-[#94A3B8]"] {
+  color: #b7aac6 !important;
+}
+
+.owner-theme-dark [class~="text-emerald-700"],
+.owner-theme-dark [class~="text-emerald-800"] {
+  color: #6ee7b7 !important;
+}
+
+.owner-theme-dark .text-emerald-800 {
+  color: #6ee7b7 !important;
+}
+
+.owner-theme-dark [class~="text-amber-700"] {
+  color: #fcd34d !important;
+}
+
+.owner-theme-dark [class~="text-slate-500"] {
+  color: #cbd5e1 !important;
+}
+
+.owner-theme-dark [class~="text-slate-600"] {
+  color: #cbd5e1 !important;
+}
+
+.owner-theme-dark [class~="text-[#9333EA]"] {
+  color: #d8b4fe !important;
+}
+
+.owner-theme-dark [class~="text-[#4C1D95]"],
+body[data-owner-theme="dark"] [class~="text-[#4C1D95]"] {
+  color: #e9d5ff !important;
+}
+
+.owner-theme-dark [class*="border-purple-100"],
+.owner-theme-dark [class*="border-purple-200"],
+.owner-theme-dark [class~="border-[#E8E1F2]"],
+.owner-theme-dark [class~="border-[#E9E3F1]"],
+.owner-theme-dark [class~="border-[#EEE8F5]"] {
+  border-color: #453650 !important;
+}
+
+.owner-theme-dark [class~="divide-[#F1EDF5]"] > :not(:first-child) {
+  border-color: #382c42 !important;
+}
+
+.owner-theme-dark [class*="hover:bg-purple-50"]:hover,
+.owner-theme-dark [class~="hover:bg-purple-100"]:hover {
+  background-color: #39294a !important;
+}
+
+.owner-theme-dark [class~="hover:bg-[#FCFAFF]"]:hover,
+.owner-theme-dark [class~="hover:bg-[#FAF8FF]/70"]:hover {
+  background-color: #30223f !important;
+}
+
+.owner-theme-dark .owner-status-filter-active,
+.owner-theme-dark .owner-open-details-action {
+  border-color: #6b4c85 !important;
+  background-color: #39294a !important;
+  color: #e9d5ff !important;
+}
+
+.owner-theme-dark .owner-status-filter-count {
+  background-color: #453650 !important;
+  color: #e9d5ff !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog {
+  color-scheme: dark;
+  border-color: #453650;
+  background-color: #21182c;
+  color: #f5effa;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-purple-50/70"],
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-purple-50"],
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-[#FAF8FF]"],
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-[#FAF8FF]/70"] {
+  background-color: #30223f !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-white"] {
+  background-color: #21182c !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="text-[#14092A]"] {
+  color: #f5effa !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="text-[#475569]"],
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="text-[#64748B]"] {
+  color: #b7aac6 !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="text-[#4C1D95]"] {
+  color: #d9c2ff !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog [class*="border-purple-100"],
+body[data-owner-theme="dark"] .owner-portal-dialog [class*="border-purple-200"] {
+  border-color: #453650 !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="hover:bg-purple-50"]:hover {
+  background-color: #39294a !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="hover:bg-[#FAF8FF]/70"]:hover {
+  background-color: #39294a !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog input,
+body[data-owner-theme="dark"] .owner-portal-dialog select,
+body[data-owner-theme="dark"] .owner-portal-dialog textarea {
+  border-color: #453650;
+  background-color: #17101f;
+  color: #f5effa;
+}

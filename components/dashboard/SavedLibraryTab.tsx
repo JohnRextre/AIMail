@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { PaginationFooter } from "./PaginationFooter";
+import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import {
   SAMPLE_CONTACTS,
   type ContactRow,
@@ -28,6 +29,7 @@ import {
 
 interface SavedLibraryTabProps {
   savedEmails: SavedEmailItem[];
+  categories: string[];
   contacts: ContactRow[];
   onSaveToPendingCheck: (draft: Omit<DraftItem, "id">) => void;
   onSendManually: (payload: {
@@ -52,7 +54,10 @@ const PRESET_CATEGORIES = [
   "Partnership",
 ] as const;
 
-const SHOW_OPTIONS = [4, 8, 12] as const;
+const SHOW_OPTIONS: OwnerSelectOption<number>[] = [4, 8, 12].map((count) => ({
+  value: count,
+  label: `Show ${count}`,
+}));
 
 function applyPlaceholders(text: string, name: string, company: string): string {
   const safeName = name.trim() || "[Name]";
@@ -64,6 +69,7 @@ function applyPlaceholders(text: string, name: string, company: string): string 
 
 export function SavedLibraryTab({
   savedEmails,
+  categories,
   contacts,
   onSaveToPendingCheck,
   onSendManually,
@@ -110,12 +116,12 @@ export function SavedLibraryTab({
           .map((item) => item.tag)
           .filter(
             (tag) =>
-              !(PRESET_CATEGORIES as readonly string[]).includes(tag)
+            !categories.includes(tag)
           )
       )
     );
     return ["All", ...PRESET_CATEGORIES, ...customTags] as TagFilter[];
-  }, [savedEmails]);
+  }, [categories, savedEmails]);
 
   const filteredEmails = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -414,23 +420,16 @@ export function SavedLibraryTab({
               </button>
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#14092A]">
-              <span>Show:</span>
-              <select
-                value={showLimit}
-                onChange={(e) => {
-                  setShowLimit(Number(e.target.value));
-                  setCurrentPage(1);
-                }}
-                className="rounded-xl border border-purple-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-              >
-                {SHOW_OPTIONS.map((num) => (
-                  <option key={num} value={num}>
-                    {num}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <OwnerSelect
+              value={showLimit}
+              options={SHOW_OPTIONS}
+              onChange={(value) => {
+                setShowLimit(value);
+                setCurrentPage(1);
+              }}
+              ariaLabel={`Show ${showLimit} saved emails`}
+              containerClassName="w-[132px]"
+            />
           </div>
         </div>
 
@@ -442,14 +441,15 @@ export function SavedLibraryTab({
               <button
                 key={tag}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => {
                   setTagFilter(tag);
                   setCurrentPage(1);
                 }}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                   isActive
-                    ? "bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] text-white shadow-sm shadow-purple-600/20"
-                    : "border border-purple-200 bg-white text-[#475569] hover:bg-purple-50 hover:text-[#14092A]"
+                    ? "owner-status-filter-active border-purple-200 bg-purple-100 text-[#6D28D9] shadow-sm"
+                    : "border-purple-100 bg-white text-[#475569] hover:bg-purple-50"
                 }`}
               >
                 {tag}
@@ -654,7 +654,7 @@ export function SavedLibraryTab({
               onClick={() => setComposerTemplate(null)}
               className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs"
             />
-            <div className="relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
+            <div className="owner-portal-dialog relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
               {/* Dark Midnight Purple Modal Header */}
               <div className="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-5 py-3.5 text-white sm:px-6">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -882,7 +882,7 @@ export function SavedLibraryTab({
               onClick={() => setIsTemplateModalOpen(false)}
               className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs"
             />
-            <div className="relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
+            <div className="owner-portal-dialog relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
               <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-5 py-3.5 text-white sm:px-6">
                 <h3
                   id="new-saved-email-title"
@@ -936,11 +936,11 @@ export function SavedLibraryTab({
                       onChange={(e) => setTemplateTag(e.target.value)}
                       className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                     >
-                      <option value="Website & System Offer">
-                        Website &amp; System Offer
-                      </option>
-                      <option value="Follow-Up">Follow-Up</option>
-                      <option value="Partnership">Partnership</option>
+                      {categories.map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
                       <option value="Others">Others</option>
                     </select>
                   </div>

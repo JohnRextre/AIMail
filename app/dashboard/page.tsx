@@ -11,6 +11,7 @@ import {
   Layers,
   MailCheck,
   Send,
+  UserPlus,
   Users,
   UserX,
 } from "lucide-react";
@@ -26,15 +27,29 @@ import { PendingCheckTab } from "@/components/dashboard/PendingCheckTab";
 import { SavedContactListsTab } from "@/components/dashboard/SavedContactListsTab";
 import { SavedLibraryTab } from "@/components/dashboard/SavedLibraryTab";
 import { QueueLogsTab } from "@/components/dashboard/QueueLogsTab";
+import { QueueTab } from "@/components/dashboard/QueueTab";
+import { SettingsTab } from "@/components/dashboard/SettingsTab";
+import { ProfileTab, type EmployeeProfile } from "@/components/dashboard/ProfileTab";
+import type { AccountActivity } from "@/components/dashboard/SettingsTab";
+import { AccountActivityTab } from "@/components/dashboard/AccountActivityTab";
 import { ReportsTab } from "@/components/dashboard/ReportsTab";
 import { OwnerOverviewTab } from "@/components/dashboard/owner/OwnerOverviewTab";
 import { OwnerCampaignsTab } from "@/components/dashboard/owner/OwnerCampaignsTab";
 import { OwnerQueueLogsTab } from "@/components/dashboard/owner/OwnerQueueLogsTab";
+import { OwnerSendQueueTab } from "@/components/dashboard/owner/OwnerSendQueueTab";
 import { OwnerUnsubscribesTab } from "@/components/dashboard/owner/OwnerUnsubscribesTab";
+import { OwnerProfileTab, type OwnerProfileData } from "@/components/dashboard/owner/OwnerProfileTab";
+import { OwnerSettingsTab } from "@/components/dashboard/owner/OwnerSettingsTab";
 import { AdminSendingRulesTab } from "@/components/dashboard/admin/AdminSendingRulesTab";
-import { AdminUsersTab } from "@/components/dashboard/admin/AdminUsersTab";
+import {
+  AdminUserInviteDialog,
+  AdminUsersTab,
+} from "@/components/dashboard/admin/AdminUsersTab";
 import { AdminApiDomainTab } from "@/components/dashboard/admin/AdminApiDomainTab";
+import { AdminAuditLogTab } from "@/components/dashboard/admin/AdminAuditLogTab";
+import { AdminSettingsTab } from "@/components/dashboard/admin/AdminSettingsTab";
 import { AdminUnsubscribedTab } from "@/components/dashboard/admin/AdminUnsubscribedTab";
+import { AdminProfileTab, type AdminProfileData } from "@/components/dashboard/admin/AdminProfileTab";
 import {
   INITIAL_ADMIN_BLOCKED,
   INITIAL_ADMIN_RULES,
@@ -75,6 +90,55 @@ function OwnerDashboardContent() {
   const roleLabel = getRoleLabel(searchParams.get("role"));
 
   const [activeTab, setActiveTab] = useState<OwnerTab>("overview");
+  const [ownerProfile, setOwnerProfile] = useState<OwnerProfileData>({
+    firstName: "Fernando",
+    lastName: "Dela Cruz",
+    name: "Fernando Dela Cruz",
+    title: "Founder & Owner",
+    phone: "+63 917 555 0192",
+    photo: null,
+  });
+  const [ownerTeam, setOwnerTeam] = useState<AdminUserAccount[]>(
+    INITIAL_ADMIN_USERS.filter((user) => user.role !== "System Admin")
+  );
+  const [openInviteOnTeam, setOpenInviteOnTeam] = useState(false);
+
+  const handleOwnerTabChange = (tab: OwnerTab) => {
+    if (tab !== "team") setOpenInviteOnTeam(false);
+    setActiveTab(tab);
+  };
+
+  const handleOwnerInvite = () => {
+    setOpenInviteOnTeam(true);
+    setActiveTab("team");
+  };
+
+  const handleOwnerSaveUser = (
+    payload: Omit<AdminUserAccount, "id">,
+    editId?: string
+  ) => {
+    if (editId) {
+      setOwnerTeam((previous) =>
+        previous.map((user) => (user.id === editId ? { ...payload, id: editId } : user))
+      );
+      return;
+    }
+    setOwnerTeam((previous) => [{ ...payload, id: `owner-user-${Date.now()}` }, ...previous]);
+  };
+
+  const handleOwnerToggleUserStatus = (id: string) => {
+    setOwnerTeam((previous) =>
+      previous.map((user) =>
+        user.id === id
+          ? { ...user, status: user.status === "Active" ? "Disabled" : "Active" }
+          : user
+      )
+    );
+  };
+
+  const handleOwnerRemoveUser = (id: string) => {
+    setOwnerTeam((previous) => previous.filter((user) => user.id !== id));
+  };
 
   // Owner KPI derived from sample data
   const totalSentWeek = 186;
@@ -89,96 +153,140 @@ function OwnerDashboardContent() {
   const ownerTabTitle: Record<OwnerTab, string> = {
     overview: "Overview",
     campaigns: "Active Campaigns",
-    queue: "Queue & Sending Logs",
+    queue: "Activity Logs",
+    sendQueue: "Send Queue",
     bounces: "Unsubscribes & Bounces",
+    team: "Team & Invites",
+    profile: "My Profile",
+    settings: "Settings",
   };
 
   return (
     <OwnerDashboardShell
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={handleOwnerTabChange}
       roleLabel={roleLabel}
       headerTitle={ownerTabTitle[activeTab]}
+      profileName={ownerProfile.name}
+      profilePhoto={ownerProfile.photo}
     >
-      {/* Top Summary Stats */}
-      <FadeIn delay={0}>
-        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
+      {/* Owner overview summary */}
+      {activeTab === "overview" && <FadeIn delay={0}>
+        <div className="mb-6 space-y-4 sm:space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#6D28D9]">Outreach command center</p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight text-[#14092A] sm:text-2xl">Good to see you, {ownerProfile.firstName}</h2>
+              <p className="mt-1 text-sm text-[#64748B]">Here&apos;s the shape of your outreach today.</p>
+            </div>
+            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Operations active
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <button type="button" onClick={() => setActiveTab("queue")} className="relative w-full overflow-hidden rounded-[1.35rem] border border-[#38205F] bg-[#1B1030] p-4 text-left text-white shadow-[0_12px_30px_rgba(27,16,48,0.16)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_34px_rgba(27,16,48,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 sm:p-5">
+            <span aria-hidden="true" className="pointer-events-none absolute -right-7 -top-10 h-28 w-28 rounded-full bg-purple-500/20 blur-2xl" />
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#475569]">
+              <span className="text-[11px] font-semibold text-purple-200 sm:text-xs">
                 Total Sent This Week
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300">
                 <Send className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#14092A]">
+            <p className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
               {totalSentWeek}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#475569]">
-              +18% vs last week
+            <p className="mt-0.5 text-[11px] text-emerald-300">
+              <span className="font-semibold">+18%</span> vs last week
             </p>
-          </div>
+          </button>
 
-          <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-[#6D28D9] bg-white p-4 shadow-sm">
+          <button type="button" onClick={() => setActiveTab("campaigns")} className="w-full rounded-[1.35rem] border border-[#E9E3F1] bg-white/90 p-4 text-left shadow-[0_8px_24px_rgba(20,9,42,0.06)] transition duration-200 hover:-translate-y-0.5 hover:border-purple-200 hover:shadow-[0_14px_28px_rgba(20,9,42,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#475569]">
+              <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
                 Active Campaigns
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-100 text-[#6D28D9]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-100 text-[#6D28D9]">
                 <Layers className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#14092A]">
+            <p className="mt-2 text-2xl font-bold tracking-tight text-[#14092A] sm:text-3xl">
               {activeCampaigns}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#475569]">Running now</p>
-          </div>
+            <p className="mt-0.5 text-[11px] text-[#64748B]">Running now</p>
+          </button>
 
-          <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm">
+          <button type="button" onClick={() => setActiveTab("queue")} className="w-full rounded-[1.35rem] border border-[#E9E3F1] bg-white/90 p-4 text-left shadow-[0_8px_24px_rgba(20,9,42,0.06)] transition duration-200 hover:-translate-y-0.5 hover:border-amber-200 hover:shadow-[0_14px_28px_rgba(20,9,42,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#475569]">
+              <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
                 Waiting for Check
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
                 <Clock className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#14092A]">
+            <p className="mt-2 text-2xl font-bold tracking-tight text-[#14092A] sm:text-3xl">
               {waitingForCheck}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#475569]">
+            <p className="mt-0.5 text-[11px] text-[#64748B]">
               Needs employee review
             </p>
-          </div>
+          </button>
 
-          <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-slate-400 bg-white p-4 shadow-sm">
+          <button type="button" onClick={() => setActiveTab("bounces")} className="w-full rounded-[1.35rem] border border-[#E9E3F1] bg-white/90 p-4 text-left shadow-[0_8px_24px_rgba(20,9,42,0.06)] transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_14px_28px_rgba(20,9,42,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#475569]">
+              <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
                 Unsubscribes & Bounces
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
                 <UserX className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#14092A]">
+            <p className="mt-2 text-2xl font-bold tracking-tight text-[#14092A] sm:text-3xl">
               {unsubTotal}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#475569]">
+            <p className="mt-0.5 text-[11px] text-[#64748B]">
               Auto-blocked from future sends
             </p>
+          </button>
           </div>
         </div>
-      </FadeIn>
+      </FadeIn>}
 
       {/* Active Tab Content */}
       <FadeIn delay={100}>
         {activeTab === "overview" && (
-          <OwnerOverviewTab onTabChange={setActiveTab} />
+          <OwnerOverviewTab onTabChange={handleOwnerTabChange} onInviteEmployee={handleOwnerInvite} />
         )}
         {activeTab === "campaigns" && <OwnerCampaignsTab />}
-        {activeTab === "queue" && <OwnerQueueLogsTab />}
+        {activeTab === "queue" && (
+          <OwnerQueueLogsTab logs={INITIAL_QUEUE_LOGS} />
+        )}
+        {activeTab === "sendQueue" && <OwnerSendQueueTab />}
         {activeTab === "bounces" && <OwnerUnsubscribesTab />}
+        {activeTab === "team" && (
+          <AdminUsersTab
+            ownerView
+            users={ownerTeam}
+            onSaveUser={handleOwnerSaveUser}
+            onToggleUserStatus={handleOwnerToggleUserStatus}
+            onRemoveUser={handleOwnerRemoveUser}
+            openInviteOnMount={openInviteOnTeam}
+            onInitialInviteHandled={() => setOpenInviteOnTeam(false)}
+          />
+        )}
+        {activeTab === "profile" && (
+          <OwnerProfileTab profile={ownerProfile} onSave={setOwnerProfile} />
+        )}
+        {activeTab === "settings" && (
+          <OwnerSettingsTab
+            onOpenProfile={() => handleOwnerTabChange("profile")}
+            onOpenTeam={() => handleOwnerTabChange("team")}
+            onOpenCampaigns={() => handleOwnerTabChange("campaigns")}
+          />
+        )}
       </FadeIn>
     </OwnerDashboardShell>
   );
@@ -191,6 +299,16 @@ function EmployeeDashboardContent() {
   const roleLabel = getRoleLabel(searchParams.get("role"));
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("dashboard");
+  const [profile, setProfile] = useState<EmployeeProfile>({
+    id: "EMP-0017",
+    firstName: "John Rexter",
+    lastName: "Mendoza",
+    name: "John Rexter Mendoza",
+    photo: null,
+    email: "john.mendoza@fsudolab.com",
+    phone: "",
+    department: "Outreach & Client Relations",
+  });
   const [contacts, setContacts] = useState<ContactRow[]>([]);
   const [filteredContacts, setFilteredContacts] = useState<
     FilteredContactRow[]
@@ -205,6 +323,17 @@ function EmployeeDashboardContent() {
   const [drafts, setDrafts] = useState<DraftItem[]>(INITIAL_DRAFTS);
   const [savedEmails, setSavedEmails] =
     useState<SavedEmailItem[]>(INITIAL_SAVED_EMAILS);
+  const [emailCategories, setEmailCategories] = useState<string[]>([
+    "Website & System Offer",
+    "Follow-Up",
+    "Partnership",
+    "Clinics & Services",
+    "Retail & Stores",
+  ]);
+  const [accountActivity, setAccountActivity] = useState<AccountActivity[]>([
+    { id: "activity-login", action: "Signed in", detail: "Employee workspace login", time: "Today, 9:00 AM" },
+    { id: "activity-photo", action: "Profile photo uploaded", detail: "Default profile avatar is currently active", time: "Today, 9:01 AM" },
+  ]);
   const [queueLogs, setQueueLogs] =
     useState<QueueLogItem[]>(INITIAL_QUEUE_LOGS);
   const [sentTodayCount, setSentTodayCount] = useState<number>(24);
@@ -216,6 +345,13 @@ function EmployeeDashboardContent() {
     setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
     }, 3000);
+  };
+
+  const recordActivity = (action: string, detail: string) => {
+    setAccountActivity((previous) => [
+      { id: `activity-${Date.now()}`, action, detail, time: "Just now" },
+      ...previous,
+    ]);
   };
 
   const handleLoadSampleContacts = (fileName?: string) => {
@@ -468,6 +604,10 @@ function EmployeeDashboardContent() {
     showToast("Settings saved! Added a new AI draft to Pending Check.");
   };
 
+  const handleSaveSettings = () => {
+    showToast("Settings saved.");
+  };
+
   const handleGenerateExtra = () => {
     const nextDraft = createMockDraft(generatedCounter);
     setGeneratedCounter((c) => c + 1);
@@ -492,6 +632,7 @@ function EmployeeDashboardContent() {
       email: target.email,
       company: target.company,
       subject: target.subject,
+      body: target.body,
       scheduledBatch: "1:00 PM Batch",
       status: "Approved / Queued",
     };
@@ -520,6 +661,7 @@ function EmployeeDashboardContent() {
       email: target.email,
       company: target.company,
       subject: target.subject,
+      body: target.body,
       scheduledBatch: "1:00 PM Batch",
       status: "Approved / Queued",
     }));
@@ -553,6 +695,11 @@ function EmployeeDashboardContent() {
     };
     setSavedEmails((prev) => [newSaved, ...prev]);
     showToast("Saved!");
+  };
+
+  const handleSaveQueuedToLibrary = (item: SavedEmailItem) => {
+    setSavedEmails((prev) => [item, ...prev]);
+    showToast("Saved to library!");
   };
 
   const handleAddSavedEmail = (
@@ -600,12 +747,50 @@ function EmployeeDashboardContent() {
       email: payload.email,
       company: payload.company,
       subject: payload.subject,
+      body: payload.body,
       scheduledBatch: "Manual Send",
       status: "Sent",
     };
     setQueueLogs((prev) => [newLog, ...prev]);
     setSentTodayCount((count) => count + 1);
     showToast("Email sent manually!");
+  };
+
+  const handleSendQueued = (id: string) => {
+    const target = queueLogs.find((item) => item.id === id);
+    if (!target) return;
+    setQueueLogs((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, status: "Sent" } : item
+      )
+    );
+    setSentTodayCount((count) => count + 1);
+    showToast(`${target.recipient} sent successfully.`);
+  };
+
+  const handleMoveQueuedBack = (item: QueueLogItem) => {
+    setQueueLogs((prev) => prev.filter((entry) => entry.id !== item.id));
+    setDrafts((prev) => [
+      {
+        id: `d-recheck-${Date.now()}`,
+        name: item.recipient,
+        email: item.email,
+        company: item.company,
+        context: "Re-checked approved email",
+        subject: item.subject,
+        body: item.body ?? "",
+      },
+      ...prev,
+    ]);
+    setActiveTab("pending");
+    showToast(`${item.recipient} moved back to Pending Check.`);
+  };
+
+  const handleSaveQueuedChanges = (id: string, subject: string, body: string) => {
+    setQueueLogs((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, subject, body } : item))
+    );
+    showToast("Queued draft changes saved.");
   };
 
   const queuedCount = queueLogs.filter(
@@ -617,6 +802,10 @@ function EmployeeDashboardContent() {
       activeTab={activeTab}
       onTabChange={setActiveTab}
       pendingCount={drafts.length}
+      queuedCount={queuedCount}
+      profileName={profile.name}
+      profilePhoto={profile.photo}
+      onSignOut={() => recordActivity("Signed out", "Employee workspace logout")}
       roleLabel={roleLabel}
     >
       {/* Toast Notification */}
@@ -635,7 +824,13 @@ function EmployeeDashboardContent() {
         activeTab !== "setup" &&
         activeTab !== "pending" &&
         activeTab !== "library" &&
-        activeTab !== "contacts" && (
+        activeTab !== "contacts" &&
+        activeTab !== "queue" &&
+        activeTab !== "logs" &&
+        activeTab !== "accountActivity" &&
+        activeTab !== "reports" &&
+        activeTab !== "profile" &&
+        activeTab !== "settings" && (
         <FadeIn delay={0}>
           <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-[#6D28D9] bg-white p-4 shadow-sm">
@@ -672,7 +867,7 @@ function EmployeeDashboardContent() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
+            <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-emerald-500 bg-white p-3.5 shadow-sm sm:p-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[#475569]">
                   Sent Today
@@ -763,6 +958,7 @@ function EmployeeDashboardContent() {
         {activeTab === "library" && (
           <SavedLibraryTab
             savedEmails={savedEmails}
+            categories={emailCategories}
             contacts={contacts}
             onSaveToPendingCheck={handleSaveToPendingCheck}
             onSendManually={handleSendManually}
@@ -789,7 +985,42 @@ function EmployeeDashboardContent() {
           />
         )}
 
-        {activeTab === "queue" && <QueueLogsTab logs={queueLogs} />}
+        {activeTab === "logs" && <QueueLogsTab logs={queueLogs} />}
+
+        {activeTab === "queue" && (
+          <QueueTab
+            logs={queueLogs}
+            savedEmails={savedEmails}
+            onSend={handleSendQueued}
+            onMoveBack={handleMoveQueuedBack}
+            onSaveChanges={handleSaveQueuedChanges}
+            onSaveToLibrary={handleSaveQueuedToLibrary}
+          />
+        )}
+
+        {activeTab === "settings" && (
+          <SettingsTab
+            settings={settings}
+            onUpdate={setSettings}
+            onSave={handleSaveSettings}
+            categories={emailCategories}
+            savedEmails={savedEmails}
+            onUpdateCategories={setEmailCategories}
+          />
+        )}
+
+        {activeTab === "accountActivity" && (
+          <AccountActivityTab activity={accountActivity} />
+        )}
+
+        {activeTab === "profile" && (
+          <ProfileTab
+            profile={profile}
+            onSave={setProfile}
+            onToast={showToast}
+            onActivity={recordActivity}
+          />
+        )}
 
         {activeTab === "reports" && (
           <ReportsTab
@@ -807,13 +1038,33 @@ function AdminDashboardContent() {
   const searchParams = useSearchParams();
   const roleLabel = getRoleLabel(searchParams.get("role"));
 
-  const [activeTab, setActiveTab] = useState<AdminTab>("rules");
+  const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [rules, setRules] = useState<AdminSendingRules>(INITIAL_ADMIN_RULES);
   const [users, setUsers] = useState<AdminUserAccount[]>(INITIAL_ADMIN_USERS);
   const [blockedList, setBlockedList] = useState<AdminBlockedContact[]>(
     INITIAL_ADMIN_BLOCKED
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [openAdminInvite, setOpenAdminInvite] = useState(false);
+  const [adminProfile, setAdminProfile] = useState<AdminProfileData>({
+    id: "ADM-0001",
+    firstName: "Marco",
+    lastName: "Mendoza",
+    name: "Marco Mendoza",
+    email: "admin@fsudolab.com",
+    phone: "+63 917 555 0101",
+    department: "Administration & Workspace",
+    photo: null,
+  });
+
+  const handleAdminTabChange = (tab: AdminTab) => {
+    if (tab !== "dashboard") setOpenAdminInvite(false);
+    setActiveTab(tab);
+  };
+
+  const handleOpenAdminInvite = () => {
+    setOpenAdminInvite(true);
+  };
 
   const showToast = (message: string) => {
     setToast(message);
@@ -853,24 +1104,24 @@ function AdminDashboardContent() {
     showToast("Team member status updated.");
   };
 
-  const handleAddBlocked = (email: string, company: string) => {
+  const handleRemoveUser = (id: string) => {
+    const target = users.find((u) => u.id === id);
+    if (target?.role === "System Admin") return;
+    setUsers((prev) => prev.filter((u) => u.id !== id));
+    if (target) showToast(`${target.name} was removed from the team.`);
+  };
+
+  const handleAddBlocked = (email: string, company: string, reasonDetail: string) => {
     const newEntry: AdminBlockedContact = {
       id: `ab-${Date.now()}`,
       email,
       company,
       reason: "Added Manually",
+      reasonDetail,
       dateAdded: "Just Now",
     };
     setBlockedList((prev) => [newEntry, ...prev]);
     showToast(`${email} added to Unsubscribed List.`);
-  };
-
-  const handleRemoveBlocked = (id: string) => {
-    const target = blockedList.find((b) => b.id === id);
-    setBlockedList((prev) => prev.filter((b) => b.id !== id));
-    if (target) {
-      showToast(`Removed ${target.email} from Unsubscribed List.`);
-    }
   };
 
   const activeUsers = users.filter((u) => u.status === "Active");
@@ -885,51 +1136,68 @@ function AdminDashboardContent() {
       : "No active windows";
 
   const adminTabTitle: Record<AdminTab, string> = {
+    dashboard: "Dashboard",
     rules: "Sending & Batch Rules",
     users: "Users & Permissions",
-    api: "API & Domain Setup",
-    unsubscribed: "Unsubscribed List",
+    api: "API Connections",
+    unsubscribed: "Unsubscribes & Bounces",
+    auditLog: "Audit Log",
+    settings: "Settings",
+    profile: "My Profile",
   };
 
   return (
     <AdminDashboardShell
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={handleAdminTabChange}
       roleLabel={roleLabel}
       headerTitle={adminTabTitle[activeTab]}
+      profileName={adminProfile.name}
+      profilePhoto={adminProfile.photo}
     >
       {/* Toast Notification */}
       {toast && (
         <div
           role="status"
-          className="fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg"
+          className="fixed right-4 bottom-20 z-[80] flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg lg:bottom-4"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{toast}</span>
         </div>
       )}
+      {openAdminInvite && (
+        <AdminUserInviteDialog
+          onClose={() => setOpenAdminInvite(false)}
+          onSave={handleSaveUser}
+        />
+      )}
 
-      {/* Top 4 System Status Cards */}
-      <FadeIn delay={0}>
-        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-[#6D28D9] bg-white p-4 shadow-sm">
+      {/* Admin dashboard overview */}
+      {activeTab === "dashboard" && <FadeIn delay={0}>
+        <div className="mb-6 space-y-5">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#6D28D9]">Workspace</p>
+          <h2 className="mt-1 text-xl font-bold tracking-tight text-[#14092A] sm:text-2xl">Workspace at a glance</h2>
+          <p className="mt-1 text-sm text-[#64748B]">Manage FSudoLab company settings, team invites, and sending rules from one place.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <button type="button" onClick={() => setActiveTab("users")} className="w-full cursor-pointer rounded-[1.4rem] border border-[#38205F] bg-[#1B1030] p-4 text-left text-white shadow-[0_12px_34px_rgba(20,9,42,0.14)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(27,16,48,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#475569]">
+              <span className="text-xs font-semibold text-purple-200">
                 Active Team Accounts
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-100 text-[#6D28D9]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/20 text-purple-200">
                 <Users className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#14092A]">
+            <p className="mt-2 text-2xl font-bold text-white sm:text-3xl">
               {activeUsers.length} users
             </p>
-            <p className="mt-0.5 text-[11px] text-[#475569]">
+            <p className="mt-0.5 text-[11px] text-purple-200/80">
               {employeeCount} Employees • {ownerCount} Owner • {adminCount} Admin
             </p>
-          </div>
-
-          <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-[#9333EA] bg-white p-4 shadow-sm">
+          </button>
+          <button type="button" onClick={() => setActiveTab("rules")} className="w-full cursor-pointer rounded-[1.4rem] border border-purple-100/80 bg-white p-4 text-left shadow-[0_12px_34px_rgba(20,9,42,0.07)] transition hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#475569]">
                 Default Daily Schedule
@@ -938,15 +1206,14 @@ function AdminDashboardContent() {
                 <Clock className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#14092A]">
+            <p className="mt-2 text-lg font-bold text-[#14092A] sm:text-xl">
               {activeWindows.length}x Daily • {rules.contactsPerBatch}/batch
             </p>
             <p className="mt-0.5 truncate text-[11px] text-[#475569]">
               {windowTimesText}
             </p>
-          </div>
-
-          <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
+          </button>
+          <button type="button" onClick={() => setActiveTab("api")} className="w-full cursor-pointer rounded-[1.4rem] border border-purple-100/80 bg-white p-4 text-left shadow-[0_12px_34px_rgba(20,9,42,0.07)] transition hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#475569]">
                 Connected Services
@@ -955,15 +1222,14 @@ function AdminDashboardContent() {
                 <KeyRound className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#14092A]">
+            <p className="mt-2 text-xl font-bold text-[#14092A] sm:text-2xl">
               All Connected
             </p>
             <p className="mt-0.5 text-[11px] text-[#475569]">
               AI Writer &amp; Email Sender active
             </p>
-          </div>
-
-          <div className="rounded-2xl border border-purple-100/80 border-t-4 border-t-slate-400 bg-white p-4 shadow-sm">
+          </button>
+          <button type="button" onClick={() => setActiveTab("unsubscribed")} className="w-full cursor-pointer rounded-[1.4rem] border border-purple-100/80 bg-white p-4 text-left shadow-[0_12px_34px_rgba(20,9,42,0.07)] transition hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#475569]">
                 Blocked Unsubscribes
@@ -972,18 +1238,75 @@ function AdminDashboardContent() {
                 <Ban className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#14092A]">
+            <p className="mt-2 text-xl font-bold text-[#14092A] sm:text-2xl">
               {blockedList.length} contacts
             </p>
             <p className="mt-0.5 text-[11px] text-[#475569]">
               Protected from all campaigns
             </p>
-          </div>
+          </button>
         </div>
-      </FadeIn>
+        </div>
+      </FadeIn>}
 
       {/* Active Admin Tab Content */}
       <FadeIn delay={100}>
+        {activeTab === "dashboard" && (
+          <section className="space-y-5">
+            <div className="relative overflow-hidden rounded-[1.6rem] border border-[#38205F] bg-[#1B1030] p-5 text-white shadow-[0_16px_38px_rgba(27,16,48,0.18)] sm:p-6">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-purple-500/20 blur-3xl" />
+              <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-400/10 text-purple-200 ring-1 ring-purple-300/20"><Users className="h-5 w-5" /></span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-purple-300">Team invitations (FSudoLab)</p>
+                    <p className="mt-1 text-sm leading-relaxed text-purple-200">Invite employees or owners to join the FSudoLab workspace. They will receive an invite link to set up their name, email, and password.</p>
+                  </div>
+                </div>
+                <div className="relative grid shrink-0 gap-2 sm:flex">
+                  <button type="button" onClick={handleOpenAdminInvite} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6D28D9] to-[#A855F7] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-950/20 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                    <UserPlus className="h-4 w-4" />Invite Member
+                  </button>
+                  <button type="button" onClick={() => setActiveTab("users")} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                    Open Users &amp; Permissions
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              <div className="rounded-[1.6rem] border border-purple-100 bg-white p-5 shadow-[0_12px_34px_rgba(20,9,42,0.07)] sm:p-6">
+                <h3 className="text-base font-bold text-[#14092A]">Company / Workspace</h3>
+                <p className="mt-1 text-sm text-[#64748B]">Details shown in your workspace and future team invites.</p>
+                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
+                  Company Name
+                  <input value="FSudoLab" readOnly className="mt-2 w-full cursor-not-allowed rounded-xl border border-purple-100 bg-slate-50 px-3.5 py-3 text-sm font-normal text-[#64748B]" />
+                </label>
+                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
+                  Company Website
+                  <input placeholder="https://example.com" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal text-[#14092A] outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" />
+                </label>
+                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
+                  Company Description
+                  <textarea rows={3} placeholder="What does your company do?" className="mt-2 w-full resize-y rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal text-[#14092A] outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" />
+                </label>
+              </div>
+
+              <div className="rounded-[1.6rem] border border-purple-100 bg-white p-5 shadow-[0_12px_34px_rgba(20,9,42,0.07)] sm:p-6">
+                <h3 className="text-base font-bold text-[#14092A]">Workspace Setup</h3>
+                <p className="mt-1 text-sm text-[#64748B]">Useful details for company email outreach and team access.</p>
+                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
+                  Company Sending Address
+                  <input defaultValue="hello@fsudolab.com" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal text-[#14092A] outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" />
+                </label>
+                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
+                  Industry / Type
+                  <input placeholder="e.g., Software, healthcare, retail" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal text-[#14092A] outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" />
+                </label>
+              </div>
+            </div>
+          </section>
+        )}
         {activeTab === "rules" && (
           <AdminSendingRulesTab rules={rules} onSaveRules={handleSaveRules} />
         )}
@@ -992,6 +1315,7 @@ function AdminDashboardContent() {
             users={users}
             onSaveUser={handleSaveUser}
             onToggleUserStatus={handleToggleUserStatus}
+            onRemoveUser={handleRemoveUser}
           />
         )}
         {activeTab === "api" && <AdminApiDomainTab onNotify={showToast} />}
@@ -999,8 +1323,12 @@ function AdminDashboardContent() {
           <AdminUnsubscribedTab
             contacts={blockedList}
             onAddBlocked={handleAddBlocked}
-            onRemoveBlocked={handleRemoveBlocked}
           />
+        )}
+        {activeTab === "auditLog" && <AdminAuditLogTab />}
+        {activeTab === "settings" && <AdminSettingsTab />}
+        {activeTab === "profile" && (
+          <AdminProfileTab profile={adminProfile} onSave={setAdminProfile} />
         )}
       </FadeIn>
     </AdminDashboardShell>

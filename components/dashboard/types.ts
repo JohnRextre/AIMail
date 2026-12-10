@@ -5,11 +5,31 @@ export type DashboardTab =
   | "library"
   | "contacts"
   | "queue"
-  | "reports";
+  | "logs"
+  | "accountActivity"
+  | "settings"
+  | "reports"
+  | "profile";
 
-export type OwnerTab = "overview" | "campaigns" | "queue" | "bounces";
+export type OwnerTab =
+  | "overview"
+  | "campaigns"
+  | "queue"
+  | "sendQueue"
+  | "bounces"
+  | "team"
+  | "profile"
+  | "settings";
 
-export type AdminTab = "rules" | "users" | "api" | "unsubscribed";
+export type AdminTab =
+  | "dashboard"
+  | "rules"
+  | "users"
+  | "api"
+  | "unsubscribed"
+  | "auditLog"
+  | "settings"
+  | "profile";
 
 export type DraftCategory =
   | "Retail & Stores"
@@ -74,8 +94,12 @@ export interface QueueLogItem {
   email: string;
   company: string;
   subject: string;
+  body?: string;
   scheduledBatch: string;
   status: QueueStatus;
+  timestamp?: string;
+  failureReason?: string;
+  checkedBy?: string;
 }
 
 export interface AISettings {
@@ -492,19 +516,6 @@ export interface OwnerCampaignItem {
   sampleBody: string;
 }
 
-export type OwnerQueueStatus = "Approved / Queued" | "Sent" | "Failed";
-
-export interface OwnerQueueLogItem {
-  id: string;
-  recipient: string;
-  email: string;
-  company: string;
-  campaign: string;
-  checkedBy: string;
-  scheduledBatch: string;
-  status: OwnerQueueStatus;
-}
-
 export type UnsubscribeReason = "Unsubscribed" | "Invalid / Bounced";
 
 export interface UnsubscribeItem {
@@ -521,7 +532,7 @@ export interface UnsubscribeItem {
 export const OWNER_CAMPAIGNS: OwnerCampaignItem[] = [
   {
     id: "oc-1",
-    name: "Bulacan Retail Outreach — Nov 2024",
+    name: "Bulacan Retail Outreach — Dec 2026",
     goal: "Website & Web System Offer",
     createdBy: "Maria Santos",
     checkedBy: "Juan dela Cruz",
@@ -536,7 +547,7 @@ export const OWNER_CAMPAIGNS: OwnerCampaignItem[] = [
   },
   {
     id: "oc-2",
-    name: "Clinic Booking Push — Nov 2024",
+    name: "Clinic Booking Push — Dec 2026",
     goal: "Clinic Online Booking System",
     createdBy: "Ana Reyes",
     checkedBy: "Juan dela Cruz",
@@ -551,7 +562,7 @@ export const OWNER_CAMPAIGNS: OwnerCampaignItem[] = [
   },
   {
     id: "oc-3",
-    name: "Logistics & Fleet Pilot — Nov 2024",
+    name: "Logistics & Fleet Pilot — Dec 2026",
     goal: "Dispatch & Delivery Tracker",
     createdBy: "Carlo Mendez",
     checkedBy: "Maria Santos",
@@ -566,7 +577,7 @@ export const OWNER_CAMPAIGNS: OwnerCampaignItem[] = [
   },
   {
     id: "oc-4",
-    name: "Follow-Up Sequence — Oct 2024",
+    name: "Follow-Up Sequence — Nov 2026",
     goal: "Follow-Up & Re-engagement",
     createdBy: "Maria Santos",
     checkedBy: "Ana Reyes",
@@ -581,7 +592,7 @@ export const OWNER_CAMPAIGNS: OwnerCampaignItem[] = [
   },
   {
     id: "oc-5",
-    name: "Partnership Outreach — Oct 2024",
+    name: "Partnership Outreach — Nov 2026",
     goal: "Agency & Tech Partnership",
     createdBy: "Carlo Mendez",
     checkedBy: "Juan dela Cruz",
@@ -596,7 +607,7 @@ export const OWNER_CAMPAIGNS: OwnerCampaignItem[] = [
   },
   {
     id: "oc-6",
-    name: "Grocery & Food Store Blitz — Oct 2024",
+    name: "Grocery & Food Store Blitz — Nov 2026",
     goal: "Online Order Page Setup",
     createdBy: "Ana Reyes",
     checkedBy: "Maria Santos",
@@ -638,129 +649,6 @@ export const OWNER_CAMPAIGNS: OwnerCampaignItem[] = [
     sampleSubject: "Patient Scheduling & Record System for [Company]",
     sampleBody:
       "Hi [Name],\n\nI'm reaching out from FSudoLab in Bulacan. We design simple clinic websites and patient visit logs tailored for growing medical centers.\n\nOpen to a quick 15-minute chat this week?\n\nBest,\nFSudoLab Team",
-  },
-];
-
-export const OWNER_QUEUE_LOGS: OwnerQueueLogItem[] = [
-  {
-    id: "oq-1",
-    recipient: "Marco Reyes",
-    email: "marco@reyeshardware.ph",
-    company: "Reyes Hardware",
-    campaign: "Bulacan Retail Outreach — Nov 2024",
-    checkedBy: "Juan dela Cruz",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Sent",
-  },
-  {
-    id: "oq-2",
-    recipient: "Elena Mendoza",
-    email: "elena@mendozabakery.ph",
-    company: "Mendoza Bakery",
-    campaign: "Grocery & Food Store Blitz — Oct 2024",
-    checkedBy: "Maria Santos",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Sent",
-  },
-  {
-    id: "oq-3",
-    recipient: "Angela Cruz",
-    email: "angela@bulacandental.ph",
-    company: "Bulacan Dental Care",
-    campaign: "Clinic Booking Push — Nov 2024",
-    checkedBy: "Juan dela Cruz",
-    scheduledBatch: "1:00 PM Batch",
-    status: "Approved / Queued",
-  },
-  {
-    id: "oq-4",
-    recipient: "Rafael Villanueva",
-    email: "rafael@old-domain-test.ph",
-    company: "Villanueva Print",
-    campaign: "Partnership Outreach — Oct 2024",
-    checkedBy: "Juan dela Cruz",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Failed",
-  },
-  {
-    id: "oq-5",
-    recipient: "Paolo Santos",
-    email: "paolo@santoslogistics.ph",
-    company: "Santos Logistics",
-    campaign: "Logistics & Fleet Pilot — Nov 2024",
-    checkedBy: "Maria Santos",
-    scheduledBatch: "1:00 PM Batch",
-    status: "Approved / Queued",
-  },
-  {
-    id: "oq-6",
-    recipient: "Dina Evangelista",
-    email: "dina@maloloscatering.ph",
-    company: "Malolos Catering Co.",
-    campaign: "Grocery & Food Store Blitz — Oct 2024",
-    checkedBy: "Ana Reyes",
-    scheduledBatch: "4:00 PM Batch",
-    status: "Sent",
-  },
-  {
-    id: "oq-7",
-    recipient: "Dr. Kenji Mendoza",
-    email: "kenji@meycauayanvet.ph",
-    company: "Meycauayan Vet Clinic",
-    campaign: "Clinic Booking Push — Nov 2024",
-    checkedBy: "Juan dela Cruz",
-    scheduledBatch: "4:00 PM Batch",
-    status: "Sent",
-  },
-  {
-    id: "oq-8",
-    recipient: "Teresita Lim",
-    email: "teresita@baliwagfreshmart.ph",
-    company: "Baliwag Fresh Mart",
-    campaign: "Grocery & Food Store Blitz — Oct 2024",
-    checkedBy: "Ana Reyes",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Sent",
-  },
-  {
-    id: "oq-9",
-    recipient: "Bianca Dela Cruz",
-    email: "bianca@maloloshomedepot.ph",
-    company: "Malolos Home Depot",
-    campaign: "Hardware & Supplies Nov Campaign",
-    checkedBy: "Juan dela Cruz",
-    scheduledBatch: "1:00 PM Batch",
-    status: "Approved / Queued",
-  },
-  {
-    id: "oq-10",
-    recipient: "Victor Dizon",
-    email: "victor@bounced-example.ph",
-    company: "Dizon Auto Repair",
-    campaign: "Bulacan Retail Outreach — Nov 2024",
-    checkedBy: "Maria Santos",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Failed",
-  },
-  {
-    id: "oq-11",
-    recipient: "Jericho Tan",
-    email: "jericho@marilaocoldchain.ph",
-    company: "Marilao Cold Chain",
-    campaign: "Logistics & Fleet Pilot — Nov 2024",
-    checkedBy: "Maria Santos",
-    scheduledBatch: "4:00 PM Batch",
-    status: "Approved / Queued",
-  },
-  {
-    id: "oq-12",
-    recipient: "Grace Soriano",
-    email: "grace@pulilanpharmacy.ph",
-    company: "Pulilan Care Pharmacy",
-    campaign: "Clinic Booking Push — Nov 2024",
-    checkedBy: "Ana Reyes",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Sent",
   },
 ];
 
@@ -854,8 +742,10 @@ export const INITIAL_QUEUE_LOGS: QueueLogItem[] = [
     email: "elena@mendozabakery.ph",
     company: "Mendoza Bakery",
     subject: "Online Ordering Website for Mendoza Bakery",
+    body: "Hi Elena,\n\nWe are reaching out from FSudoLab, the company behind this email, to share a simple online ordering website idea for Mendoza Bakery.\n\nWould you be open to a quick 15-minute chat this week?\n\nBest,\nFSudoLab Team",
     scheduledBatch: "1:00 PM Batch",
     status: "Approved / Queued",
+    checkedBy: "Maria Santos",
   },
   {
     id: "q-2",
@@ -863,6 +753,7 @@ export const INITIAL_QUEUE_LOGS: QueueLogItem[] = [
     email: "carlos@bautistabuilders.ph",
     company: "Bautista Builders",
     subject: "Project Portfolio Website for Bautista Builders",
+    body: "Hi Carlos,\n\nWe would love to help Bautista Builders present projects and inquiries in a clean, easy-to-use website.\n\nWould you like to see a quick sample?\n\nBest,\nFSudoLab Team",
     scheduledBatch: "1:00 PM Batch",
     status: "Approved / Queued",
   },
@@ -883,6 +774,7 @@ export const INITIAL_QUEUE_LOGS: QueueLogItem[] = [
     subject: "Website & Print Quote Tool for Villanueva Print",
     scheduledBatch: "9:00 AM Batch",
     status: "Failed",
+    checkedBy: "Juan dela Cruz",
   },
   {
     id: "q-5",
@@ -890,8 +782,10 @@ export const INITIAL_QUEUE_LOGS: QueueLogItem[] = [
     email: "dina@maloloscatering.ph",
     company: "Malolos Catering Co.",
     subject: "Event Booking Website for Malolos Catering Co.",
+    body: "Hi Dina,\n\nWe can help Malolos Catering Co. accept event inquiries and bookings through a fast, mobile-friendly website.\n\nWould you be open to a short walkthrough?\n\nBest,\nFSudoLab Team",
     scheduledBatch: "4:00 PM Batch",
     status: "Approved / Queued",
+    checkedBy: "Ana Reyes",
   },
   {
     id: "q-6",
@@ -899,6 +793,7 @@ export const INITIAL_QUEUE_LOGS: QueueLogItem[] = [
     email: "mateo@bocauesteel.ph",
     company: "Bocaue Steel Supply",
     subject: "Quote Request Portal for Bocaue Steel Supply",
+    body: "Hi Mateo,\n\nWe can build a simple quote request portal for Bocaue Steel Supply so customers can send project details more easily.\n\nLet us know if you would like to explore the idea.\n\nBest,\nFSudoLab Team",
     scheduledBatch: "9:00 AM Batch",
     status: "Sent",
   },
@@ -910,6 +805,7 @@ export const INITIAL_QUEUE_LOGS: QueueLogItem[] = [
     subject: "Online Refill & Pickup Page for Pulilan Care",
     scheduledBatch: "9:00 AM Batch",
     status: "Sent",
+    checkedBy: "Ana Reyes",
   },
   {
     id: "q-8",
@@ -937,6 +833,7 @@ export const INITIAL_QUEUE_LOGS: QueueLogItem[] = [
     subject: "Service Booking Page for Dizon Auto Repair",
     scheduledBatch: "9:00 AM Batch",
     status: "Failed",
+    checkedBy: "Maria Santos",
   },
 ];
 
@@ -960,7 +857,7 @@ export interface AdminSendingRules {
 }
 
 export type AdminUserRole = "Employee" | "Owner" | "System Admin";
-export type AdminUserStatus = "Active" | "Disabled";
+export type AdminUserStatus = "Active" | "Invite Sent" | "Disabled";
 
 export interface AdminUserAccount {
   id: string;
@@ -969,6 +866,7 @@ export interface AdminUserAccount {
   role: AdminUserRole;
   accessSummary: string;
   status: AdminUserStatus;
+  statusReason?: string;
 }
 
 export type AdminBlockedSource =
@@ -981,6 +879,7 @@ export interface AdminBlockedContact {
   email: string;
   company: string;
   reason: AdminBlockedSource;
+  reasonDetail?: string;
   dateAdded: string;
 }
 
@@ -1000,6 +899,14 @@ export const INITIAL_ADMIN_RULES: AdminSendingRules = {
 };
 
 export const INITIAL_ADMIN_USERS: AdminUserAccount[] = [
+  {
+    id: "au-invite-1",
+    name: "Nina Reyes",
+    email: "nina@fsudolab.com",
+    role: "Employee",
+    accessSummary: "Upload CSV, check drafts, save emails, send batches",
+    status: "Invite Sent",
+  },
   {
     id: "au-1",
     name: "Sir Fernando",

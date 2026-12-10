@@ -16,6 +16,22 @@ import {
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
 
+function LoginLogo() {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-2xl font-extrabold tracking-tight text-[#14092A]">
+      AI
+      <span className="bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] bg-clip-text text-transparent">Mail</span>
+      <span className="h-2 w-2 rounded-full bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF]" />
+    </span>
+  );
+}
+
+const DEMO_ACCOUNTS = [
+  { label: "System Admin", email: "admin@fsudolab.com", password: "Admin2026!", role: "admin", icon: UserCog },
+  { label: "Owner · Sir Fernando", email: "fernando@fsudolab.com", password: "Owner2026!", role: "owner", icon: Shield },
+  { label: "Employee", email: "maria@fsudolab.com", password: "Employee2026!", role: "employee", icon: UserCheck },
+];
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -24,6 +40,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotInfo, setShowForgotInfo] = useState(false);
   const [error, setError] = useState("");
+  const [demoRole, setDemoRole] = useState("employee");
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -41,11 +58,11 @@ export default function LoginPage() {
     }
 
     setError("");
-    router.push("/dashboard");
+    router.push(`/dashboard?role=${demoRole}`);
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-[#14092A] via-[#1E0E3F] to-[#0F0722] text-[#14092A]">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-[radial-gradient(circle_at_10%_20%,rgba(109,40,217,0.35),transparent_28%),radial-gradient(circle_at_90%_80%,rgba(192,132,252,0.2),transparent_26%),linear-gradient(135deg,#14092A,#241047_52%,#0F0722)] text-[#14092A]">
       {/* Soft layered purple ambient glow shapes */}
       <div
         aria-hidden="true"
@@ -72,27 +89,33 @@ export default function LoginPage() {
       </div>
 
       {/* Main Centered Content */}
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6">
-        <div className="w-full max-w-[420px]">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-10">
+        <div className="grid w-full max-w-6xl grid-cols-1 items-center gap-8 lg:grid-cols-[1fr_440px_1fr] lg:gap-12">
+          <aside className="hidden space-y-5 text-white lg:block">
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-purple-300">A calmer outreach workflow</p>
+            <h2 className="max-w-sm text-4xl font-bold leading-tight tracking-tight">AI Write Drafts. <span className="text-purple-300">Send safely.</span></h2>
+            <p className="max-w-sm text-sm leading-relaxed text-purple-200/75">AIMail keeps every AI draft visible to employees before it reaches the company sending queue.</p>
+            <div className="flex flex-wrap gap-2 text-xs font-semibold text-purple-100/80">
+              <span className="rounded-full border border-purple-300/25 bg-white/10 px-3 py-1.5">AI made drafts</span>
+              <span className="rounded-full border border-purple-300/25 bg-white/10 px-3 py-1.5">Employee approval</span>
+            </div>
+          </aside>
+
+          <div className="w-full max-w-[440px] lg:col-start-2">
           <FadeIn delay={0}>
-            <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-lg shadow-purple-950/20">
+            <div className="overflow-hidden rounded-3xl border border-purple-200/80 bg-white shadow-[0_25px_80px_rgba(8,3,25,0.38)]">
               {/* Purple top gradient accent bar */}
               <div className="h-1.5 w-full bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF]" />
 
               <div className="p-6 sm:p-8">
                 {/* Card Header */}
                 <div className="flex flex-col items-center text-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/Glossy%20Violet%20aeMAIL%20Wordmark.png"
-                    alt="aeMAIL logo"
-                    className="h-10 w-auto object-contain"
-                  />
+                  <LoginLogo />
                   <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#14092A]">
-                    Sign in to aeMAIL
+                    Sign in to AIMail
                   </h1>
                   <p className="mt-1.5 text-sm text-[#475569]">
-                    Automated Email Outreach — FSudoLab
+                    AI email outreach — FSudoLab
                   </p>
                 </div>
 
@@ -223,8 +246,7 @@ export default function LoginPage() {
                 {/* Access Note */}
                 <div className="mt-6 border-t border-[#E2E8F0] pt-4 text-center">
                   <p className="text-xs leading-relaxed text-[#475569]">
-                    For authorized FSudoLab team members only. Need access?
-                    Contact your System Admin.
+                    Accounts are invite-only. Ask your System Admin if you need an invite for FSudoLab.
                   </p>
                 </div>
               </div>
@@ -233,37 +255,39 @@ export default function LoginPage() {
 
           {/* Temporary UI Demo Role Switcher */}
           <FadeIn delay={100}>
-            <div className="mt-5 rounded-2xl border border-purple-200/60 bg-white/95 p-4 shadow-sm backdrop-blur-sm">
+            <div className="mt-5 rounded-2xl border border-purple-200/60 bg-white/95 p-4 shadow-[0_15px_35px_rgba(8,3,25,0.18)] backdrop-blur-sm">
               <p className="text-center text-xs font-semibold uppercase tracking-wider text-[#475569]">
                 Quick UI Preview (Demo Mode)
               </p>
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                <Link
-                  href="/dashboard?role=employee"
-                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-2 text-xs font-medium text-[#14092A] shadow-sm transition-all duration-200 ease-out hover:border-[#6D28D9] hover:bg-purple-50 hover:text-[#5B18E6] hover:scale-[1.03] active:scale-[0.98]"
-                >
-                  <UserCheck className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-                  <span>Employee</span>
-                </Link>
-
-                <Link
-                  href="/dashboard?role=owner"
-                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-2 text-xs font-medium text-[#14092A] shadow-sm transition-all duration-200 ease-out hover:border-[#6D28D9] hover:bg-purple-50 hover:text-[#5B18E6] hover:scale-[1.03] active:scale-[0.98]"
-                >
-                  <Shield className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-                  <span>Owner</span>
-                </Link>
-
-                <Link
-                  href="/dashboard?role=admin"
-                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-2 text-xs font-medium text-[#14092A] shadow-sm transition-all duration-200 ease-out hover:border-[#6D28D9] hover:bg-purple-50 hover:text-[#5B18E6] hover:scale-[1.03] active:scale-[0.98]"
-                >
-                  <UserCog className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-                  <span>System Admin</span>
-                </Link>
+              <div className="mt-3 grid gap-2">
+                {DEMO_ACCOUNTS.map((account) => {
+                  const Icon = account.icon;
+                  return <button key={account.role} type="button" onClick={() => { setEmail(account.email); setPassword(account.password); setDemoRole(account.role); setError(""); }} className={`inline-flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-all ${demoRole === account.role ? "border-[#6D28D9] bg-purple-50 text-[#5B18E6]" : "border-[#E2E8F0] bg-white text-[#14092A] hover:border-[#6D28D9] hover:bg-purple-50"}`}><span className="inline-flex items-center gap-1.5"><Icon className="h-3.5 w-3.5 text-[#6D28D9]" />{account.label}</span><span className="text-[10px] text-[#64748B]">Quick fill</span></button>;
+                })}
               </div>
+              <Link href="/setup" className="mt-3 inline-flex w-full items-center justify-center text-xs font-semibold text-[#6D28D9] hover:text-[#5B18E6]">First time here? Set up the System Admin account</Link>
             </div>
           </FadeIn>
+          </div>
+
+          <aside className="hidden space-y-4 lg:block">
+            <div className="rounded-3xl border border-purple-300/20 bg-white/10 p-5 text-white backdrop-blur-md">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-purple-300">Inside AIMail</p>
+              <div className="mt-5 space-y-4">
+                {[
+                  ["01", "Upload company lists"],
+                  ["02", "AI writes drafts"],
+                  ["03", "Employee approves drafts"],
+                  ["04", "Send in batches"],
+                ].map(([step, label]) => (
+                  <div key={step} className="flex items-center gap-3 text-sm text-purple-100/80">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-purple-500/25 text-[10px] font-bold text-purple-200">{step}</span>
+                    <span>{label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </aside>
         </div>
       </main>
     </div>
