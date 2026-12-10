@@ -1,7 +1,7 @@
 "use client";
 
-import { Suspense, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Ban,
   CheckCircle2,
@@ -53,11 +53,9 @@ import { AdminProfileTab, type AdminProfileData } from "@/components/dashboard/a
 import {
   INITIAL_ADMIN_BLOCKED,
   INITIAL_ADMIN_RULES,
-  INITIAL_ADMIN_USERS,
   INITIAL_AI_SETTINGS,
   INITIAL_DRAFTS,
   INITIAL_QUEUE_LOGS,
-  INITIAL_SAVED_CONTACT_LISTS,
   INITIAL_SAVED_EMAILS,
   OWNER_CAMPAIGNS,
   SAMPLE_CONTACTS,
@@ -76,18 +74,29 @@ import {
   type SavedContactList,
   type SavedEmailItem,
 } from "@/components/dashboard/types";
-
-function getRoleLabel(roleParam: string | null): string {
-  if (roleParam === "owner") return "Sir Fernando";
-  if (roleParam === "admin") return "System Admin • FSudoLab";
-  return "Employee • FSudoLab";
-}
+import { loadSignedInProfile, signOut, type SignedInProfile } from "@/lib/supabase/auth";
+import { fetchTeamMembers } from "@/lib/supabase/invites";
+import {
+  addListContact,
+  createSavedContactList,
+  deleteFilteredContact,
+  deleteSavedContactList,
+  fetchSavedContactLists,
+  removeListContact,
+  renameSavedContactList,
+  restoreFilteredContact,
+  updateListContact,
+} from "@/lib/supabase/contact-lists";
 
 // ─── Owner Workspace ──────────────────────────────────────────────────────────
 
-function OwnerDashboardContent() {
-  const searchParams = useSearchParams();
-  const roleLabel = getRoleLabel(searchParams.get("role"));
+function OwnerDashboardContent({
+  roleLabel,
+  onSignOut,
+}: {
+  roleLabel: string;
+  onSignOut: () => void;
+}) {
 
   const [activeTab, setActiveTab] = useState<OwnerTab>("overview");
   const [ownerProfile, setOwnerProfile] = useState<OwnerProfileData>({
@@ -98,10 +107,22 @@ function OwnerDashboardContent() {
     phone: "+63 917 555 0192",
     photo: null,
   });
-  const [ownerTeam, setOwnerTeam] = useState<AdminUserAccount[]>(
-    INITIAL_ADMIN_USERS.filter((user) => user.role !== "System Admin")
-  );
+  const [ownerTeam, setOwnerTeam] = useState<AdminUserAccount[]>([]);
   const [openInviteOnTeam, setOpenInviteOnTeam] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchTeamMembers()
+      .then((members) => {
+        if (active) setOwnerTeam(members.filter((member) => member.role !== "System Admin"));
+      })
+      .catch(() => {
+        if (active) setOwnerTeam([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleOwnerTabChange = (tab: OwnerTab) => {
     if (tab !== "team") setOpenInviteOnTeam(false);
@@ -124,6 +145,9 @@ function OwnerDashboardContent() {
       return;
     }
     setOwnerTeam((previous) => [{ ...payload, id: `owner-user-${Date.now()}` }, ...previous]);
+    void fetchTeamMembers()
+      .then((members) => setOwnerTeam(members.filter((member) => member.role !== "System Admin")))
+      .catch(() => undefined);
   };
 
   const handleOwnerToggleUserStatus = (id: string) => {
@@ -169,6 +193,7 @@ function OwnerDashboardContent() {
       headerTitle={ownerTabTitle[activeTab]}
       profileName={ownerProfile.name}
       profilePhoto={ownerProfile.photo}
+      onSignOut={onSignOut}
     >
       {/* Owner overview summary */}
       {activeTab === "overview" && <FadeIn delay={0}>
@@ -294,9 +319,13 @@ function OwnerDashboardContent() {
 
 // ─── Employee Workspace ───────────────────────────────────────────────────────
 
-function EmployeeDashboardContent() {
-  const searchParams = useSearchParams();
-  const roleLabel = getRoleLabel(searchParams.get("role"));
+function EmployeeDashboardContent({
+  roleLabel,
+  onSignOut,
+}: {
+  roleLabel: string;
+  onSignOut: () => void;
+}) {
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("dashboard");
   const [profile, setProfile] = useState<EmployeeProfile>({
@@ -318,7 +347,7 @@ function EmployeeDashboardContent() {
   >(null);
   const [savedContactLists, setSavedContactLists] = useState<
     SavedContactList[]
-  >(INITIAL_SAVED_CONTACT_LISTS);
+  >([]);
   const [settings, setSettings] = useState<AISettings>(INITIAL_AI_SETTINGS);
   const [drafts, setDrafts] = useState<DraftItem[]>(INITIAL_DRAFTS);
   const [savedEmails, setSavedEmails] =
@@ -347,6 +376,20 @@ function EmployeeDashboardContent() {
     }, 3000);
   };
 
+  useEffect(() => {
+    let active = true;
+    fetchSavedContactLists()
+      .then((lists) => {
+        if (active) setSavedContactLists(lists);
+      })
+      .catch((loadError: Error) => {
+        if (active) showToast(loadError.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const recordActivity = (action: string, detail: string) => {
     setAccountActivity((previous) => [
       { id: `activity-${Date.now()}`, action, detail, time: "Just now" },
@@ -370,162 +413,173 @@ function EmployeeDashboardContent() {
     );
   };
 
-  const handleSaveContactList = (name: string) => {
+  const handleSaveContactList = async (name: string) => {
     if (contacts.length === 0) return;
     const cleanName = name.trim() || `Contact_List_${Date.now()}.csv`;
-    const newList: SavedContactList = {
-      id: `scl-${Date.now()}`,
-      name: cleanName,
-      uploadedAt: "Just Saved",
-      contacts: [...contacts],
-      filteredContacts: [...filteredContacts],
-    };
-    setSavedContactLists((prev) => [newList, ...prev]);
-    setActiveContactListName(cleanName);
-    showToast(`Saved "${cleanName}" to Saved Contact Lists.`);
+    try {
+      const newList = await createSavedContactList(cleanName, contacts, filteredContacts);
+      setSavedContactLists((prev) => [newList, ...prev.filter((item) => item.id !== newList.id)]);
+      setActiveContactListName(cleanName);
+      showToast(`Saved "${cleanName}" to Saved Contact Lists.`);
+    } catch (saveError) {
+      showToast(saveError instanceof Error ? saveError.message : "Could not save the contact list.");
+    }
   };
 
-  const handleDeleteSavedContactList = (id: string) => {
-    setSavedContactLists((prev) => prev.filter((item) => item.id !== id));
-    showToast("Deleted saved contact list.");
+  const handleDeleteSavedContactList = async (id: string) => {
+    try {
+      await deleteSavedContactList(id);
+      setSavedContactLists((prev) => prev.filter((item) => item.id !== id));
+      showToast("Deleted saved contact list.");
+    } catch (deleteError) {
+      showToast(deleteError instanceof Error ? deleteError.message : "Could not delete the contact list.");
+    }
   };
 
-  const handleRenameSavedContactList = (id: string, newName: string) => {
+  const handleRenameSavedContactList = async (id: string, newName: string) => {
     const trimmed = newName.trim();
     if (!trimmed) return;
-    const existing = savedContactLists.find((l) => l.id === id);
-    setSavedContactLists((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, name: trimmed } : item))
-    );
-    if (existing && activeContactListName === existing.name) {
-      setActiveContactListName(trimmed);
+    const existing = savedContactLists.find((list) => list.id === id);
+    try {
+      await renameSavedContactList(id, trimmed);
+      setSavedContactLists((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, name: trimmed } : item))
+      );
+      if (existing && activeContactListName === existing.name) {
+        setActiveContactListName(trimmed);
+      }
+      showToast(`Renamed list to "${trimmed}".`);
+    } catch (renameError) {
+      showToast(renameError instanceof Error ? renameError.message : "Could not rename the contact list.");
     }
-    showToast(`Renamed list to "${trimmed}".`);
   };
 
-  const handleAddSavedListContact = (
+  const handleAddSavedListContact = async (
     listId: string,
     newContact: Omit<ContactRow, "id">
   ) => {
-    const contactWithId: ContactRow = {
-      ...newContact,
-      id: `c-add-${Date.now()}`,
-    };
-    setSavedContactLists((prev) =>
-      prev.map((list) =>
-        list.id === listId
-          ? { ...list, contacts: [contactWithId, ...list.contacts] }
-          : list
-      )
-    );
-    showToast(`Added ${newContact.name} to saved list.`);
+    try {
+      const contactWithId = await addListContact(listId, newContact);
+      setSavedContactLists((prev) =>
+        prev.map((list) =>
+          list.id === listId
+            ? { ...list, contacts: [contactWithId, ...list.contacts] }
+            : list
+        )
+      );
+      showToast(`Added ${newContact.name} to saved list.`);
+    } catch (addError) {
+      showToast(addError instanceof Error ? addError.message : "Could not add the contact.");
+    }
   };
 
-  const handleUpdateSavedListContact = (
+  const handleUpdateSavedListContact = async (
     listId: string,
     contactId: string,
     updates: Partial<ContactRow>
   ) => {
-    setSavedContactLists((prev) =>
-      prev.map((list) =>
-        list.id === listId
-          ? {
-              ...list,
-              contacts: list.contacts.map((c) =>
-                c.id === contactId ? { ...c, ...updates } : c
-              ),
-            }
-          : list
-      )
-    );
-    showToast("Contact updated.");
+    try {
+      await updateListContact(contactId, updates);
+      setSavedContactLists((prev) =>
+        prev.map((list) =>
+          list.id === listId
+            ? {
+                ...list,
+                contacts: list.contacts.map((contact) =>
+                  contact.id === contactId ? { ...contact, ...updates } : contact
+                ),
+              }
+            : list
+        )
+      );
+      showToast("Contact updated.");
+    } catch (updateError) {
+      showToast(updateError instanceof Error ? updateError.message : "Could not update the contact.");
+    }
   };
 
-  const handleRemoveSavedListContact = (
+  const handleRemoveSavedListContact = async (
     listId: string,
     contactId: string,
     reason: FilteredContactRow["reason"]
   ) => {
-    const targetList = savedContactLists.find((l) => l.id === listId);
-    const target = targetList?.contacts.find((c) => c.id === contactId);
+    const targetList = savedContactLists.find((list) => list.id === listId);
+    const target = targetList?.contacts.find((contact) => contact.id === contactId);
     if (!target) return;
 
-    setSavedContactLists((prev) =>
-      prev.map((list) =>
-        list.id === listId
-          ? {
-              ...list,
-              contacts: list.contacts.filter((c) => c.id !== contactId),
-              filteredContacts: [
-                {
-                  id: `fc-${Date.now()}`,
-                  name: target.name,
-                  email: target.email,
-                  company: target.company,
-                  reason,
-                },
-                ...list.filteredContacts,
-              ],
-            }
-          : list
-      )
-    );
-    showToast(`Removed ${target.name} (${reason}).`);
+    try {
+      const filtered = await removeListContact(contactId, listId, target, reason);
+      setSavedContactLists((prev) =>
+        prev.map((list) =>
+          list.id === listId
+            ? {
+                ...list,
+                contacts: list.contacts.filter((contact) => contact.id !== contactId),
+                filteredContacts: [filtered, ...list.filteredContacts],
+              }
+            : list
+        )
+      );
+      showToast(`Removed ${target.name} (${reason}).`);
+    } catch (removeError) {
+      showToast(removeError instanceof Error ? removeError.message : "Could not remove the contact.");
+    }
   };
 
-  const handleRestoreSavedListFilteredContact = (
+  const handleRestoreSavedListFilteredContact = async (
     listId: string,
     filteredId: string
   ) => {
-    const targetList = savedContactLists.find((l) => l.id === listId);
-    const target = targetList?.filteredContacts.find((c) => c.id === filteredId);
+    const targetList = savedContactLists.find((list) => list.id === listId);
+    const target = targetList?.filteredContacts.find((contact) => contact.id === filteredId);
     if (!target) return;
 
-    setSavedContactLists((prev) =>
-      prev.map((list) =>
-        list.id === listId
-          ? {
-              ...list,
-              filteredContacts: list.filteredContacts.filter(
-                (c) => c.id !== filteredId
-              ),
-              contacts: [
-                {
-                  id: `c-restored-${Date.now()}`,
-                  name: target.name,
-                  email: target.email,
-                  company: target.company,
-                  context: "Restored contact",
-                },
-                ...list.contacts,
-              ],
-            }
-          : list
-      )
-    );
-    showToast(`Restored ${target.name} to valid contacts.`);
+    try {
+      const restored = await restoreFilteredContact(filteredId, listId, target);
+      setSavedContactLists((prev) =>
+        prev.map((list) =>
+          list.id === listId
+            ? {
+                ...list,
+                filteredContacts: list.filteredContacts.filter(
+                  (contact) => contact.id !== filteredId
+                ),
+                contacts: [restored, ...list.contacts],
+              }
+            : list
+        )
+      );
+      showToast(`Restored ${target.name} to valid contacts.`);
+    } catch (restoreError) {
+      showToast(restoreError instanceof Error ? restoreError.message : "Could not restore the contact.");
+    }
   };
 
-  const handleDeleteSavedListFilteredContact = (
+  const handleDeleteSavedListFilteredContact = async (
     listId: string,
     filteredId: string
   ) => {
-    const targetList = savedContactLists.find((l) => l.id === listId);
-    const target = targetList?.filteredContacts.find((c) => c.id === filteredId);
-    setSavedContactLists((prev) =>
-      prev.map((list) =>
-        list.id === listId
-          ? {
-              ...list,
-              filteredContacts: list.filteredContacts.filter(
-                (c) => c.id !== filteredId
-              ),
-            }
-          : list
-      )
-    );
-    if (target) {
-      showToast(`Deleted ${target.name} from filtered list.`);
+    const targetList = savedContactLists.find((list) => list.id === listId);
+    const target = targetList?.filteredContacts.find((contact) => contact.id === filteredId);
+    try {
+      await deleteFilteredContact(filteredId);
+      setSavedContactLists((prev) =>
+        prev.map((list) =>
+          list.id === listId
+            ? {
+                ...list,
+                filteredContacts: list.filteredContacts.filter(
+                  (contact) => contact.id !== filteredId
+                ),
+              }
+            : list
+        )
+      );
+      if (target) {
+        showToast(`Deleted ${target.name} from filtered list.`);
+      }
+    } catch (deleteError) {
+      showToast(deleteError instanceof Error ? deleteError.message : "Could not delete the filtered contact.");
     }
   };
 
@@ -805,7 +859,10 @@ function EmployeeDashboardContent() {
       queuedCount={queuedCount}
       profileName={profile.name}
       profilePhoto={profile.photo}
-      onSignOut={() => recordActivity("Signed out", "Employee workspace logout")}
+      onSignOut={() => {
+        recordActivity("Signed out", "Employee workspace logout");
+        onSignOut();
+      }}
       roleLabel={roleLabel}
     >
       {/* Toast Notification */}
@@ -1034,13 +1091,17 @@ function EmployeeDashboardContent() {
 
 // ─── System Admin Workspace ───────────────────────────────────────────────────
 
-function AdminDashboardContent() {
-  const searchParams = useSearchParams();
-  const roleLabel = getRoleLabel(searchParams.get("role"));
+function AdminDashboardContent({
+  roleLabel,
+  onSignOut,
+}: {
+  roleLabel: string;
+  onSignOut: () => void;
+}) {
 
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [rules, setRules] = useState<AdminSendingRules>(INITIAL_ADMIN_RULES);
-  const [users, setUsers] = useState<AdminUserAccount[]>(INITIAL_ADMIN_USERS);
+  const [users, setUsers] = useState<AdminUserAccount[]>([]);
   const [blockedList, setBlockedList] = useState<AdminBlockedContact[]>(
     INITIAL_ADMIN_BLOCKED
   );
@@ -1056,6 +1117,20 @@ function AdminDashboardContent() {
     department: "Administration & Workspace",
     photo: null,
   });
+
+  useEffect(() => {
+    let active = true;
+    fetchTeamMembers()
+      .then((members) => {
+        if (active) setUsers(members);
+      })
+      .catch(() => {
+        if (active) setUsers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleAdminTabChange = (tab: AdminTab) => {
     if (tab !== "dashboard") setOpenAdminInvite(false);
@@ -1089,7 +1164,8 @@ function AdminDashboardContent() {
       showToast(`Updated account for ${payload.name}.`);
     } else {
       setUsers((prev) => [{ ...payload, id: `au-${Date.now()}` }, ...prev]);
-      showToast(`Added ${payload.name} to FSudoLab team.`);
+      void fetchTeamMembers().then(setUsers).catch(() => undefined);
+      showToast(`Invite sent to ${payload.email}. They'll choose their own password.`);
     }
   };
 
@@ -1154,6 +1230,7 @@ function AdminDashboardContent() {
       headerTitle={adminTabTitle[activeTab]}
       profileName={adminProfile.name}
       profilePhoto={adminProfile.photo}
+      onSignOut={onSignOut}
     >
       {/* Toast Notification */}
       {toast && (
@@ -1260,7 +1337,7 @@ function AdminDashboardContent() {
                   <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-400/10 text-purple-200 ring-1 ring-purple-300/20"><Users className="h-5 w-5" /></span>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-wider text-purple-300">Team invitations (FSudoLab)</p>
-                    <p className="mt-1 text-sm leading-relaxed text-purple-200">Invite employees or owners to join the FSudoLab workspace. They will receive an invite link to set up their name, email, and password.</p>
+                    <p className="mt-1 text-sm leading-relaxed text-purple-200">Invite employees or owners to join the FSudoLab workspace. They get an email link and choose their own password.</p>
                   </div>
                 </div>
                 <div className="relative grid shrink-0 gap-2 sm:flex">
@@ -1338,16 +1415,52 @@ function AdminDashboardContent() {
 // ─── Router ───────────────────────────────────────────────────────────────────
 
 function DashboardContent() {
-  const searchParams = useSearchParams();
-  const role = searchParams.get("role");
+  const router = useRouter();
+  const [session, setSession] = useState<SignedInProfile | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
 
-  if (role === "owner") {
-    return <OwnerDashboardContent />;
+  useEffect(() => {
+    let active = true;
+    loadSignedInProfile()
+      .then((profile) => {
+        if (!active) return;
+        if (!profile) {
+          router.replace("/login");
+          return;
+        }
+        setSession(profile);
+        setCheckingSession(false);
+      })
+      .catch(() => {
+        if (active) router.replace("/login");
+      });
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  const handleSignOut = () => {
+    void signOut().then(() => {
+      router.replace("/login");
+      router.refresh();
+    });
+  };
+
+  if (checkingSession || !session) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF8FF] text-sm font-medium text-[#475569]">
+        Loading aeMAIL Dashboard...
+      </div>
+    );
   }
-  if (role === "admin") {
-    return <AdminDashboardContent />;
+
+  if (session.role === "owner") {
+    return <OwnerDashboardContent roleLabel={session.label} onSignOut={handleSignOut} />;
   }
-  return <EmployeeDashboardContent />;
+  if (session.role === "admin") {
+    return <AdminDashboardContent roleLabel={session.label} onSignOut={handleSignOut} />;
+  }
+  return <EmployeeDashboardContent roleLabel={session.label} onSignOut={handleSignOut} />;
 }
 
 export default function DashboardPage() {

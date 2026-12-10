@@ -227,7 +227,10 @@ export function DashboardShell({
 
           <Link
             href="/login"
-            onClick={onSignOut}
+            onClick={(event) => {
+              event.preventDefault();
+              onSignOut?.();
+            }}
             title={sidebarCollapsed ? "Sign Out" : undefined}
             className={`flex w-full items-center justify-center gap-2 rounded-xl border border-purple-200 bg-white py-2 text-xs font-semibold text-[#475569] transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-[#14092A] ${
               sidebarCollapsed ? "px-2" : "px-3.5"
@@ -344,7 +347,7 @@ export function DashboardShell({
                 {isDarkTheme ? <Sun className="h-4 w-4 text-[#6D28D9]" /> : <Moon className="h-4 w-4 text-[#6D28D9]" />}
                 Switch to {isDarkTheme ? "light" : "dark"} mode
               </button>
-              <Link href="/login" onClick={() => { setMoreMenuOpen(false); onSignOut?.(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
+              <Link href="/login" onClick={(event) => { event.preventDefault(); setMoreMenuOpen(false); onSignOut?.(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
                 <LogOut className="h-4 w-4" />Sign Out
               </Link>
             </section>
@@ -488,6 +491,7 @@ interface OwnerDashboardShellProps {
   headerTitle: string;
   profileName: string;
   profilePhoto: string | null;
+  onSignOut?: () => void;
   children: ReactNode;
 }
 
@@ -498,6 +502,7 @@ export function OwnerDashboardShell({
   headerTitle,
   profileName,
   profilePhoto,
+  onSignOut,
   children,
 }: OwnerDashboardShellProps) {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -603,6 +608,10 @@ export function OwnerDashboardShell({
           <Link
             href="/login"
             title={sidebarCollapsed ? "Sign Out" : undefined}
+            onClick={(event) => {
+              event.preventDefault();
+              onSignOut?.();
+            }}
             className={`flex w-full items-center justify-center gap-2 rounded-xl border border-purple-200 bg-white py-2 text-xs font-semibold text-[#475569] transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-[#14092A] ${
               sidebarCollapsed ? "px-2" : "px-3.5"
             }`}
@@ -680,7 +689,7 @@ export function OwnerDashboardShell({
                 {isDarkTheme ? <Sun className="h-4 w-4 text-[#6D28D9]" /> : <Moon className="h-4 w-4 text-[#6D28D9]" />}
                 Switch to {isDarkTheme ? "light" : "dark"} mode
               </button>
-              <Link href="/login" onClick={() => setMoreMenuOpen(false)} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
+              <Link href="/login" onClick={(event) => { event.preventDefault(); setMoreMenuOpen(false); onSignOut?.(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
                 <LogOut className="h-4 w-4" />Sign Out
               </Link>
             </section>
@@ -708,6 +717,7 @@ interface AdminDashboardShellProps {
   children: ReactNode;
   profileName?: string;
   profilePhoto?: string | null;
+  onSignOut?: () => void;
 }
 
 export function AdminDashboardShell({
@@ -718,6 +728,7 @@ export function AdminDashboardShell({
   children,
   profileName = roleLabel,
   profilePhoto = null,
+  onSignOut,
 }: AdminDashboardShellProps) {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -846,6 +857,10 @@ export function AdminDashboardShell({
           <Link
             href="/login"
             title={sidebarCollapsed ? "Sign Out" : undefined}
+            onClick={(event) => {
+              event.preventDefault();
+              onSignOut?.();
+            }}
             className={`flex w-full items-center justify-center gap-2 rounded-xl border border-purple-200 bg-white py-2 text-xs font-semibold text-[#475569] transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-[#14092A] ${
               sidebarCollapsed ? "px-2" : "px-3.5"
             }`}
@@ -928,7 +943,7 @@ export function AdminDashboardShell({
                 {isDarkTheme ? <Sun className="h-4 w-4 text-[#6D28D9]" /> : <Moon className="h-4 w-4 text-[#6D28D9]" />}
                 Switch to {isDarkTheme ? "light" : "dark"} mode
               </button>
-              <Link href="/login" onClick={() => setMoreMenuOpen(false)} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
+              <Link href="/login" onClick={(event) => { event.preventDefault(); setMoreMenuOpen(false); onSignOut?.(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
                 <LogOut className="h-4 w-4" />Sign Out
               </Link>
             </section>
