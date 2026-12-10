@@ -16,6 +16,7 @@ import {
 import { PaginationFooter } from "../PaginationFooter";
 import { OwnerSelect, type OwnerSelectOption } from "../owner/OwnerSelect";
 import type { AdminUserAccount, AdminUserRole, AdminUserStatus } from "../types";
+import { sendTeamInvite } from "@/lib/supabase/invites";
 
 type RoleFilter = "All" | AdminUserRole;
 
@@ -63,27 +64,42 @@ function UserAccountModal({ initialUser, onClose, onSave }: UserModalProps) {
   const [lastName, setLastName] = useState(initialNames.at(-1) ?? "");
   const [email, setEmail] = useState(initialUser?.email ?? "");
   const [role, setRole] = useState<AdminUserRole>(initialUser?.role ?? "Employee");
-  const status: AdminUserStatus = "Invite Sent";
+  const status: AdminUserStatus = initialUser?.status ?? "Invite Sent";
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
   const unchanged = !!initialUser && firstName === (initialNames.slice(0, -1).join(" ")) && lastName === (initialNames.at(-1) ?? "") && email === initialUser.email && role === initialUser.role;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!firstName.trim() || !lastName.trim()) && !initialUser || !email.trim()) {
-      setError("Please enter the owner's first name, last name, and email.");
+    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+      setError("Please enter the first name, last name, and work email.");
       return;
     }
-    const name = initialUser ? initialUser.name : `${firstName.trim()} ${lastName.trim()}`;
-    onSave(
-      {
-        name: name.trim(),
-        email: email.trim(),
-        role,
-        accessSummary: DEFAULT_ACCESS_SUMMARY[role],
-        status,
-      },
-      initialUser?.id
-    );
+    const payload = {
+      name: `${firstName.trim()} ${lastName.trim()}`.trim(),
+      email: email.trim(),
+      role,
+      accessSummary: DEFAULT_ACCESS_SUMMARY[role],
+      status,
+    };
+    if (!initialUser) {
+      setSending(true);
+      setError("");
+      try {
+        await sendTeamInvite({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          email: email.trim(),
+          role,
+        });
+      } catch (inviteError) {
+        setSending(false);
+        setError(inviteError instanceof Error ? inviteError.message : "Could not send the invite.");
+        return;
+      }
+      setSending(false);
+    }
+    onSave(payload, initialUser?.id);
   };
 
   return typeof document !== "undefined" ? createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
@@ -138,7 +154,7 @@ function UserAccountModal({ initialUser, onClose, onSave }: UserModalProps) {
               <option value="Owner">Owner</option>
             </select>
           </div>
-          <p className="-mt-2 text-xs leading-relaxed text-[#64748B]">{role === "Employee" ? "Sets up campaigns, checks and approves AI drafts, and manages saved emails and contacts." : "Monitors overall campaign progress, send queues, logs, and unsubscribes on mobile or desktop."}</p>
+          <p className="-mt-2 text-xs leading-relaxed text-[#64748B]">{initialUser ? (role === "Employee" ? "Sets up campaigns, checks and approves AI drafts, and manages saved emails and contacts." : "Monitors overall campaign progress, send queues, logs, and unsubscribes on mobile or desktop.") : "They receive an email link and choose their own password. Name, email, and role are set here."}</p>
           <label className="block text-xs font-semibold text-[#14092A]">Company<input value="FSudoLab" readOnly className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-purple-200 bg-slate-50 px-3.5 py-2.5 text-sm font-normal text-[#64748B]" /></label>
 
 
@@ -152,10 +168,10 @@ function UserAccountModal({ initialUser, onClose, onSave }: UserModalProps) {
             </button>
             <button
               type="submit"
-              disabled={!!initialUser && unchanged}
+              disabled={sending || (!!initialUser && unchanged)}
               className="flex-1 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] py-2.5 text-xs font-semibold text-white shadow-md shadow-purple-600/20 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
-          {initialUser ? "Save Changes" : "Send Invite"}
+          {sending ? "Sending..." : initialUser ? "Save Changes" : "Send Invite"}
             </button>
           </div>
         </form>
@@ -211,6 +227,7 @@ export function AdminUsersTab({
   const [statusUser, setStatusUser] = useState<AdminUserAccount | null>(null);
   const [removeUser, setRemoveUser] = useState<AdminUserAccount | null>(null);
   const [removeConfirmation, setRemoveConfirmation] = useState("");
+  const [inviteNotice, setInviteNotice] = useState("");
 
 
   const query = search.trim().toLowerCase();
@@ -289,6 +306,10 @@ export function AdminUsersTab({
             </div>
           </div>
         </header>
+      )}
+
+      {inviteNotice && (
+        <p role="status" className="rounded-xl border border-purple-200 bg-purple-50 px-4 py-3 text-sm font-medium text-[#5B18E6]">{inviteNotice}</p>
       )}
 
       {/* Toolbar */}
@@ -542,7 +563,7 @@ export function AdminUsersTab({
         )}
       </div>
       {actionMenu && typeof document !== "undefined" && createPortal(<><button type="button" aria-label="Close actions menu" onClick={() => setActionMenu(null)} className="fixed inset-0 z-[80] cursor-default" /><div className={`fixed z-[90] min-w-48 -translate-x-full rounded-xl border border-purple-100 bg-white p-1.5 shadow-xl ${actionMenu.openUp ? "-translate-y-full" : ""}`} style={{ top: actionMenu.top, left: actionMenu.left }}>
-        {actionMenu.user.status === "Invite Sent" && <button type="button" onClick={() => { onSaveUser({ ...actionMenu.user, status: "Invite Sent" }, actionMenu.user.id); setActionMenu(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-amber-700 hover:bg-amber-50"><RefreshCw className="h-3.5 w-3.5" />Resend Invite</button>}
+        {actionMenu.user.status === "Invite Sent" && <button type="button" onClick={() => { const menuUser = actionMenu.user; const names = menuUser.name.split(" "); setActionMenu(null); void sendTeamInvite({ firstName: names.slice(0, -1).join(" ") || names[0] || "", lastName: names.length > 1 ? names.at(-1) ?? "" : "", email: menuUser.email, role: menuUser.role }, { resend: true }).then(() => setInviteNotice(`Invite resent to ${menuUser.email}.`)).catch((resendError: unknown) => setInviteNotice(resendError instanceof Error ? resendError.message : "Could not resend the invite.")); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-amber-700 hover:bg-amber-50"><RefreshCw className="h-3.5 w-3.5" />Resend Invite</button>}
         {actionMenu.user.role !== "System Admin" && <button type="button" onClick={() => { setStatusUser(actionMenu.user); setActionMenu(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#6D28D9] hover:bg-purple-50"><UserRoundCheck className="h-3.5 w-3.5" />Update Account Status</button>}
         {actionMenu.user.role !== "System Admin" && <button type="button" onClick={() => { setRemoveUser(actionMenu.user); setRemoveConfirmation(""); setActionMenu(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-600 hover:bg-red-50"><UserRoundMinus className="h-3.5 w-3.5" />Remove</button>}
         <button type="button" onClick={() => { setEditingUser(actionMenu.user); setModalOpen(true); setActionMenu(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#6D28D9] hover:bg-purple-50"><Pencil className="h-3.5 w-3.5" />Edit</button>

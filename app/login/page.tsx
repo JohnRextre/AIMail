@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,11 +10,10 @@ import {
   Info,
   Lock,
   Mail,
-  Shield,
-  UserCheck,
-  UserCog,
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
+import { createClient } from "@/lib/supabase/client";
+import { isAdminSetupComplete } from "@/lib/supabase/setup-status";
 
 function LoginLogo() {
   return (
@@ -26,12 +25,6 @@ function LoginLogo() {
   );
 }
 
-const DEMO_ACCOUNTS = [
-  { label: "System Admin", email: "admin@fsudolab.com", password: "Admin2026!", role: "admin", icon: UserCog },
-  { label: "Owner · Sir Fernando", email: "fernando@fsudolab.com", password: "Owner2026!", role: "owner", icon: Shield },
-  { label: "Employee", email: "maria@fsudolab.com", password: "Employee2026!", role: "employee", icon: UserCheck },
-];
-
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -40,9 +33,24 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotInfo, setShowForgotInfo] = useState(false);
   const [error, setError] = useState("");
-  const [demoRole, setDemoRole] = useState("employee");
+  const [submitting, setSubmitting] = useState(false);
+  const [showSetupLink, setShowSetupLink] = useState(false);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    let active = true;
+    isAdminSetupComplete()
+      .then((complete) => {
+        if (active) setShowSetupLink(!complete);
+      })
+      .catch(() => {
+        if (active) setShowSetupLink(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmedEmail = email.trim();
 
@@ -58,7 +66,28 @@ export default function LoginPage() {
     }
 
     setError("");
-    router.push(`/dashboard?role=${demoRole}`);
+    setSubmitting(true);
+    let supabase;
+    try {
+      supabase = createClient();
+    } catch (clientError) {
+      setSubmitting(false);
+      setError(clientError instanceof Error ? clientError.message : "Supabase is not configured.");
+      return;
+    }
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: trimmedEmail,
+      password,
+    });
+    setSubmitting(false);
+
+    if (signInError) {
+      setError(signInError.message);
+      return;
+    }
+
+    router.push("/dashboard");
+    router.refresh();
   };
 
   return (
@@ -237,9 +266,10 @@ export default function LoginPage() {
                   {/* Primary Submit Button */}
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-3 text-sm font-semibold text-white shadow-md shadow-purple-600/25 transition-all duration-200 ease-out hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.03] active:scale-[0.98] hover:shadow-lg hover:shadow-purple-600/30"
+                    disabled={submitting}
+                    className="w-full rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-3 text-sm font-semibold text-white shadow-md shadow-purple-600/25 transition-all duration-200 ease-out hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.03] active:scale-[0.98] hover:shadow-lg hover:shadow-purple-600/30 disabled:opacity-60"
                   >
-                    Sign In
+                    {submitting ? "Signing in..." : "Sign In"}
                   </button>
                 </form>
 
@@ -253,21 +283,13 @@ export default function LoginPage() {
             </div>
           </FadeIn>
 
-          {/* Temporary UI Demo Role Switcher */}
-          <FadeIn delay={100}>
-            <div className="mt-5 rounded-2xl border border-purple-200/60 bg-white/95 p-4 shadow-[0_15px_35px_rgba(8,3,25,0.18)] backdrop-blur-sm">
-              <p className="text-center text-xs font-semibold uppercase tracking-wider text-[#475569]">
-                Quick UI Preview (Demo Mode)
-              </p>
-              <div className="mt-3 grid gap-2">
-                {DEMO_ACCOUNTS.map((account) => {
-                  const Icon = account.icon;
-                  return <button key={account.role} type="button" onClick={() => { setEmail(account.email); setPassword(account.password); setDemoRole(account.role); setError(""); }} className={`inline-flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-all ${demoRole === account.role ? "border-[#6D28D9] bg-purple-50 text-[#5B18E6]" : "border-[#E2E8F0] bg-white text-[#14092A] hover:border-[#6D28D9] hover:bg-purple-50"}`}><span className="inline-flex items-center gap-1.5"><Icon className="h-3.5 w-3.5 text-[#6D28D9]" />{account.label}</span><span className="text-[10px] text-[#64748B]">Quick fill</span></button>;
-                })}
+          {showSetupLink && (
+            <FadeIn delay={100}>
+              <div className="mt-5 rounded-2xl border border-purple-200/60 bg-white/95 p-4 text-center shadow-[0_15px_35px_rgba(8,3,25,0.18)] backdrop-blur-sm">
+                <Link href="/setup" className="text-xs font-semibold text-[#6D28D9] hover:text-[#5B18E6]">First time here? Set up the System Admin account</Link>
               </div>
-              <Link href="/setup" className="mt-3 inline-flex w-full items-center justify-center text-xs font-semibold text-[#6D28D9] hover:text-[#5B18E6]">First time here? Set up the System Admin account</Link>
-            </div>
-          </FadeIn>
+            </FadeIn>
+          )}
           </div>
 
           <aside className="hidden space-y-4 lg:block">
