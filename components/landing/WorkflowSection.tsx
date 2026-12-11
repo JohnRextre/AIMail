@@ -9,9 +9,9 @@ import { FadeIn } from "@/components/ui/FadeIn";
 const WORKFLOW_STEPS = [
   {
     step: "01",
-    title: "Upload & Clean CSV",
+    title: "Manage Contact Lists",
     description:
-      "Upload your contact list. The system checks email formats, removes duplicates, and filters out unsubscribed contacts.",
+      "Upload and manage optional contact lists in Saved Library, then choose a list when you set up a campaign.",
     icon: FileSpreadsheet,
   },
   {
@@ -25,7 +25,7 @@ const WORKFLOW_STEPS = [
     step: "03",
     title: "One-Step Check & Approve",
     description:
-      "Employees review and edit drafts on the Pending Check page, reuse saved emails, and approve them in one click.",
+      "Employees review and edit drafts on the Pending Check page, reuse saved drafts, and approve them in one click.",
     icon: Smartphone,
   },
   {

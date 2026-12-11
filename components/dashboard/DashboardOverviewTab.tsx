@@ -244,22 +244,22 @@ export function DashboardOverviewTab({
               </div>
             </div>
 
-            {/* Tile 4 — Upload CSV & Setup AI */}
+            {/* Tile 4 — Upload Contact List */}
             <button
               type="button"
-              onClick={() => onTabChange("setup")}
+              onClick={() => onTabChange("library")}
               className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-purple-100 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-100 text-[#6D28D9] transition-transform duration-200 group-hover:scale-105">
                 <Upload className="h-4 w-4" />
               </span>
               <div className="mt-3">
-                <p className="text-sm font-bold text-[#14092A]">New Batch</p>
+                <p className="text-sm font-bold text-[#14092A]">Saved Library</p>
                 <p className="text-xs font-semibold text-[#14092A]">
-                  Upload CSV &amp; Setup AI
+                  Upload Contact List
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#475569]">
-                  Start a campaign
+                  Manage drafts and contact lists
                 </p>
               </div>
             </button>
@@ -292,16 +292,15 @@ export function DashboardOverviewTab({
                   All drafts have been checked!
                 </p>
                 <p className="mt-1 text-xs text-[#475569]">
-                  Upload a new CSV or generate more drafts in Campaign &amp; AI
-                  Setup.
+                  Upload a contact list in Saved Library or generate more drafts in Campaign &amp; AI Setup.
                 </p>
                 <button
                   type="button"
-                  onClick={() => onTabChange("setup")}
+                  onClick={() => onTabChange("library")}
                   className="mt-4 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-2.5 text-xs font-semibold !text-white shadow-md shadow-purple-600/20 transition-opacity hover:opacity-95"
                 >
                   <Upload className="h-3.5 w-3.5 text-white" />
-                  <span>Go to Campaign &amp; AI Setup</span>
+                  <span>Open Saved Library</span>
                 </button>
               </div>
             ) : (

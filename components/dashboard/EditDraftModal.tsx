@@ -141,12 +141,12 @@ export function EditDraftModal({
             {libraryOpen && (
               <div className="absolute right-0 top-full z-20 mt-1.5 w-80 overflow-hidden rounded-xl border border-purple-200 bg-white shadow-xl">
                 <div className="border-b border-purple-100 bg-purple-50/70 px-3.5 py-2 text-[11px] font-bold text-[#14092A]">
-                  Choose a Saved Email
+                  Choose a Saved Draft
                 </div>
                 <div className="max-h-60 divide-y divide-purple-50 overflow-y-auto">
                   {savedEmails.length === 0 ? (
                     <p className="px-3.5 py-4 text-center text-xs text-[#475569]">
-                      No saved emails yet.
+                      No saved drafts yet.
                     </p>
                   ) : (
                     savedEmails.map((item) => (

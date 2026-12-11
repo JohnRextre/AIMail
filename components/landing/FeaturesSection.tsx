@@ -9,7 +9,7 @@ const SAFEGUARDS = [
     icon: ShieldCheck,
   },
   {
-    title: "Reusable Saved Emails",
+    title: "Reusable Saved Drafts",
     description:
       "Save approved emails to your library so the team can copy or import them into future campaigns.",
     icon: BookmarkCheck,

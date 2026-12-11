@@ -6,9 +6,12 @@ import { Clock, Eye, Search, X } from "lucide-react";
 import { PaginationFooter } from "./PaginationFooter";
 import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import type { QueueLogItem, QueueStatus } from "./types";
+import type { AccountActivity } from "./SettingsTab";
+import { AccountActivityTab } from "./AccountActivityTab";
 
 interface QueueLogsTabProps {
   logs: QueueLogItem[];
+  accountActivity: AccountActivity[];
 }
 
 type StatusFilter = "All" | QueueStatus;
@@ -44,7 +47,7 @@ const STATUS_BADGE: Record<QueueStatus, string> = {
   Failed: "border-red-200 bg-red-50 text-red-700",
 };
 
-export function QueueLogsTab({ logs }: QueueLogsTabProps) {
+export function QueueLogsTab({ logs, accountActivity }: QueueLogsTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [batchFilter, setBatchFilter] = useState<string>("All Batches");
@@ -93,11 +96,11 @@ export function QueueLogsTab({ logs }: QueueLogsTabProps) {
           <div>
             <h2 className="text-xl font-bold text-white">Activity Logs</h2>
             <p className="mt-1 text-sm text-purple-200/80">
-              History of approved, queued, sent, and failed email activity.
+              History of email activity and changes to your employee account.
             </p>
           </div>
           <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-purple-400/30 bg-white/10 px-3.5 py-1 text-xs font-semibold text-purple-100">
-            {logs.length} Total Logged Emails
+            {logs.length + accountActivity.length} Total Activities
           </span>
         </div>
       </div>
@@ -244,6 +247,8 @@ export function QueueLogsTab({ logs }: QueueLogsTabProps) {
         itemLabel="emails"
         onPageChange={(page) => setCurrentPage(page)}
       />
+
+      <AccountActivityTab activity={accountActivity} />
 
       {activeLog && typeof document !== "undefined" ? createPortal((
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">

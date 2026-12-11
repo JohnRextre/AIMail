@@ -94,9 +94,9 @@ const FEATURE_CARDS = [
     delay: 0 as const,
   },
   {
-    title: "Reusable Saved Emails",
+    title: "Reusable Saved Drafts",
     description:
-      "Save your best-performing emails to your library so the team can reuse them anytime.",
+      "Save your best-performing drafts to your library so the team can reuse them anytime.",
     icon: BookmarkCheck,
     delay: 100 as const,
   },
