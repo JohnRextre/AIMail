@@ -18,6 +18,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   SlidersHorizontal,
   Settings2,
   Send,
@@ -56,12 +57,11 @@ function DashboardBrand({ compact = false }: { compact?: boolean }) {
 const TAB_LABELS: Record<DashboardTab, string> = {
   dashboard: "Dashboard",
   setup: "Campaign & AI Setup",
+  leads: "Lead Discovery",
   pending: "Pending Check",
-  library: "Saved Email Library",
-  contacts: "Saved Contact Lists",
+  library: "Saved Library",
   queue: "Send Queue",
   logs: "Activity Logs",
-  accountActivity: "Account Activity",
   settings: "Settings",
   reports: "Reports",
   profile: "My Profile",
@@ -101,6 +101,7 @@ export function DashboardShell({
   }[] = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "setup", label: "Campaign & AI Setup", icon: SlidersHorizontal },
+    { id: "leads", label: "Lead Discovery", icon: Search },
     {
       id: "pending",
       label: "Pending Check",
@@ -108,10 +109,8 @@ export function DashboardShell({
       badge: pendingCount,
     },
     { id: "queue", label: "Send Queue", icon: Send, badge: queuedCount },
-    { id: "library", label: "Saved Email Library", icon: BookmarkCheck },
-    { id: "contacts", label: "Saved Contact Lists", icon: Users },
+    { id: "library", label: "Saved Library", icon: BookmarkCheck },
     { id: "logs", label: "Activity Logs", icon: History },
-    { id: "accountActivity", label: "Account Activity", icon: UserCircle2 },
     { id: "reports", label: "Reports", icon: BarChart3 },
     { id: "settings", label: "Settings", icon: Settings2 },
   ];
@@ -323,16 +322,13 @@ export function DashboardShell({
               className="fixed inset-x-3 bottom-[4.75rem] z-50 max-h-[70vh] overflow-y-auto rounded-2xl border border-purple-100 bg-white p-2 shadow-[0_16px_44px_rgba(20,9,42,0.2)] lg:hidden"
             >
               <button type="button" onClick={() => handleSelectTab("library")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <BookmarkCheck className="h-4 w-4 text-[#6D28D9]" />Saved Email Library
+                <BookmarkCheck className="h-4 w-4 text-[#6D28D9]" />Saved Library
               </button>
-              <button type="button" onClick={() => handleSelectTab("contacts")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <Users className="h-4 w-4 text-[#6D28D9]" />Saved Contact Lists
+              <button type="button" onClick={() => handleSelectTab("leads")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
+                <Search className="h-4 w-4 text-[#6D28D9]" />Lead Discovery
               </button>
               <button type="button" onClick={() => handleSelectTab("logs")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
                 <History className="h-4 w-4 text-[#6D28D9]" />Activity Logs
-              </button>
-              <button type="button" onClick={() => handleSelectTab("accountActivity")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <UserCircle2 className="h-4 w-4 text-[#6D28D9]" />Account Activity
               </button>
               <button type="button" onClick={() => handleSelectTab("reports")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
                 <BarChart3 className="h-4 w-4 text-[#6D28D9]" />Reports
@@ -383,7 +379,7 @@ export function DashboardShell({
             onClick={() => setMoreMenuOpen((open) => !open)}
             aria-expanded={moreMenuOpen}
             aria-controls="employee-more-menu"
-            className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "library" || activeTab === "contacts" || activeTab === "logs" || activeTab === "accountActivity" || activeTab === "reports" || activeTab === "settings" || activeTab === "profile" ? "text-[#6D28D9]" : "text-[#64748B]"}`}
+            className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "library" || activeTab === "leads" || activeTab === "logs" || activeTab === "reports" || activeTab === "settings" || activeTab === "profile" ? "text-[#6D28D9]" : "text-[#64748B]"}`}
           >
             <Ellipsis className="h-4 w-4" />
             More

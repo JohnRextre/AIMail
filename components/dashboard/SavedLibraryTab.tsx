@@ -83,7 +83,7 @@ export function SavedLibraryTab({
   const [showLimit, setShowLimit] = useState<number>(4);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
-  // Create / Edit Saved Email Modal state
+  // Create / Edit Saved Draft Modal state
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
     null
@@ -351,10 +351,10 @@ export function SavedLibraryTab({
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">
-              Saved Email Library
+              Saved Drafts
             </h2>
             <p className="mt-1 text-sm text-purple-200/80">
-              Reusable checked emails saved by the team. Copy or add them into
+              Reusable drafts saved by the team. Copy or add them into
               your next campaign.
             </p>
           </div>
@@ -365,7 +365,7 @@ export function SavedLibraryTab({
             className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-purple-900/30 transition-all duration-200 hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.03] active:scale-[0.98]"
           >
             <Plus className="h-4 w-4" />
-            <span>New Saved Email</span>
+            <span>New Saved Draft</span>
           </button>
         </div>
       </div>
@@ -427,7 +427,7 @@ export function SavedLibraryTab({
                 setShowLimit(value);
                 setCurrentPage(1);
               }}
-              ariaLabel={`Show ${showLimit} saved emails`}
+              ariaLabel={`Show ${showLimit} saved drafts`}
               containerClassName="w-[132px]"
             />
           </div>
@@ -463,11 +463,11 @@ export function SavedLibraryTab({
       {visibleEmails.length === 0 ? (
         <div className="rounded-2xl border border-purple-100/80 bg-white p-10 text-center shadow-sm">
           <p className="text-sm font-semibold text-[#14092A]">
-            No matching saved emails found.
+            No matching saved drafts found.
           </p>
           <p className="mt-1 text-xs text-[#475569]">
             Try adjusting your search or filter, or click &ldquo;+ New Saved
-            Email&rdquo;.
+            Draft&rdquo;.
           </p>
         </div>
       ) : viewMode === "grid" ? (
@@ -867,14 +867,14 @@ export function SavedLibraryTab({
           document.body
         )}
 
-      {/* Create / Edit Saved Email Modal (Full-View Fixed Layout) */}
+      {/* Create / Edit Saved Draft Modal (Full-View Fixed Layout) */}
       {isTemplateModalOpen &&
         typeof document !== "undefined" &&
         createPortal(
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="new-saved-email-title"
+            aria-labelledby="new-saved-draft-title"
             className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-8"
           >
             <div
@@ -885,10 +885,10 @@ export function SavedLibraryTab({
             <div className="owner-portal-dialog relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
               <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-5 py-3.5 text-white sm:px-6">
                 <h3
-                  id="new-saved-email-title"
+                  id="new-saved-draft-title"
                   className="text-sm font-bold text-white"
                 >
-                  {editingTemplateId ? "Edit Saved Email" : "New Saved Email"}
+                  {editingTemplateId ? "Edit Saved Draft" : "New Saved Draft"}
                 </h3>
                 <button
                   type="button"

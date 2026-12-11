@@ -55,7 +55,7 @@ export function ProfileTab({ profile, onSave, onToast, onActivity }: ProfileTabP
     if (!photoDraft) return;
     updateForm({ photo: photoDraft });
     setPhotoDraft(null);
-    onActivity?.("Profile photo changed", "A new profile photo was selected and adjusted.");
+    onActivity?.("Profile photo uploaded", "A new profile photo was selected and adjusted.");
     onToast("Profile photo ready. Save your profile to keep it.");
   };
 

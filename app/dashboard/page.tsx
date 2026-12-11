@@ -28,10 +28,10 @@ import { SavedContactListsTab } from "@/components/dashboard/SavedContactListsTa
 import { SavedLibraryTab } from "@/components/dashboard/SavedLibraryTab";
 import { QueueLogsTab } from "@/components/dashboard/QueueLogsTab";
 import { QueueTab } from "@/components/dashboard/QueueTab";
+import { LeadDiscoveryTab } from "@/components/dashboard/LeadDiscoveryTab";
 import { SettingsTab } from "@/components/dashboard/SettingsTab";
 import { ProfileTab, type EmployeeProfile } from "@/components/dashboard/ProfileTab";
 import type { AccountActivity } from "@/components/dashboard/SettingsTab";
-import { AccountActivityTab } from "@/components/dashboard/AccountActivityTab";
 import { ReportsTab } from "@/components/dashboard/ReportsTab";
 import { OwnerOverviewTab } from "@/components/dashboard/owner/OwnerOverviewTab";
 import { OwnerCampaignsTab } from "@/components/dashboard/owner/OwnerCampaignsTab";
@@ -328,6 +328,9 @@ function EmployeeDashboardContent({
 }) {
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("dashboard");
+  const [librarySection, setLibrarySection] = useState<"emails" | "contacts">(
+    "emails"
+  );
   const [profile, setProfile] = useState<EmployeeProfile>({
     id: "EMP-0017",
     firstName: "John Rexter",
@@ -350,6 +353,7 @@ function EmployeeDashboardContent({
   >([]);
   const [settings, setSettings] = useState<AISettings>(INITIAL_AI_SETTINGS);
   const [drafts, setDrafts] = useState<DraftItem[]>(INITIAL_DRAFTS);
+  const [storedLeadDraftIds, setStoredLeadDraftIds] = useState<Set<string>>(new Set());
   const [savedEmails, setSavedEmails] =
     useState<SavedEmailItem[]>(INITIAL_SAVED_EMAILS);
   const [emailCategories, setEmailCategories] = useState<string[]>([
@@ -360,8 +364,10 @@ function EmployeeDashboardContent({
     "Retail & Stores",
   ]);
   const [accountActivity, setAccountActivity] = useState<AccountActivity[]>([
+    { id: "activity-photo", action: "Profile photo uploaded", detail: "Employee profile photo was updated", time: "Today, 9:01 AM" },
     { id: "activity-login", action: "Signed in", detail: "Employee workspace login", time: "Today, 9:00 AM" },
-    { id: "activity-photo", action: "Profile photo uploaded", detail: "Default profile avatar is currently active", time: "Today, 9:01 AM" },
+    { id: "activity-password", action: "Password changed", detail: "Workspace password was updated successfully", time: "Yesterday, 4:32 PM" },
+    { id: "activity-logout", action: "Signed out", detail: "Employee workspace logout", time: "Yesterday, 4:30 PM" },
   ]);
   const [queueLogs, setQueueLogs] =
     useState<QueueLogItem[]>(INITIAL_QUEUE_LOGS);
@@ -385,10 +391,60 @@ function EmployeeDashboardContent({
       .catch((loadError: Error) => {
         if (active) showToast(loadError.message);
       });
+    fetch("/api/lead-discovery/settings")
+      .then(async (response) => {
+        const data = await response.json() as {
+          error?: string;
+          enabled?: boolean;
+          aiSettings?: Partial<AISettings> | null;
+          location?: string;
+          industry?: string;
+          timeZone?: string;
+        };
+        if (!response.ok) throw new Error(data.error || "Could not load Lead Discovery settings.");
+        if (!active) return;
+        setSettings((current) => ({
+          ...current,
+          ...data.aiSettings,
+          leadDiscoveryEnabled: data.enabled ?? current.leadDiscoveryEnabled,
+          leadDiscoveryLocation: data.location ?? current.leadDiscoveryLocation,
+          leadDiscoveryIndustry: data.industry ?? current.leadDiscoveryIndustry,
+          leadDiscoveryTimezone: data.timeZone ?? current.leadDiscoveryTimezone,
+        }));
+      })
+      .catch((loadError: Error) => {
+        if (active) showToast(loadError.message);
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== "pending") return;
+    let active = true;
+    fetch("/api/leads/pending")
+      .then(async (response) => {
+        const data = await response.json() as {
+          error?: string;
+          drafts?: DraftItem[];
+        };
+        if (!response.ok) throw new Error(data.error || "Could not load Lead Discovery drafts.");
+        if (!active) return;
+        const savedDrafts = data.drafts ?? [];
+        setStoredLeadDraftIds(new Set(savedDrafts.map((draft) => draft.id)));
+        setDrafts((current) => [
+          ...savedDrafts,
+          ...current.filter((draft) => !savedDrafts.some((saved) => saved.id === draft.id)),
+        ]);
+      })
+      .catch((loadError: Error) => {
+        if (active) showToast(loadError.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
 
   const recordActivity = (action: string, detail: string) => {
     setAccountActivity((previous) => [
@@ -402,6 +458,19 @@ function EmployeeDashboardContent({
     setFilteredContacts(SAMPLE_FILTERED_CONTACTS);
     setActiveContactListName(fileName ?? "fsudolab_leads_sample.csv");
     showToast("Sample FSudoLab leads loaded and cleaned.");
+  };
+
+  const handleImportContactList = (
+    fileName: string,
+    importedContacts: ContactRow[],
+    importedFilteredContacts: FilteredContactRow[]
+  ) => {
+    setContacts(importedContacts);
+    setFilteredContacts(importedFilteredContacts);
+    setActiveContactListName(fileName);
+    showToast(
+      `Imported ${importedContacts.length} contacts and filtered ${importedFilteredContacts.length} duplicate emails.`
+    );
   };
 
   const handleLoadSavedContactList = (list: SavedContactList) => {
@@ -420,7 +489,7 @@ function EmployeeDashboardContent({
       const newList = await createSavedContactList(cleanName, contacts, filteredContacts);
       setSavedContactLists((prev) => [newList, ...prev.filter((item) => item.id !== newList.id)]);
       setActiveContactListName(cleanName);
-      showToast(`Saved "${cleanName}" to Saved Contact Lists.`);
+      showToast(`Saved contact list "${cleanName}".`);
     } catch (saveError) {
       showToast(saveError instanceof Error ? saveError.message : "Could not save the contact list.");
     }
@@ -583,58 +652,6 @@ function EmployeeDashboardContent({
     }
   };
 
-  const handleUpdateContact = (id: string, updates: Partial<ContactRow>) => {
-    setContacts((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, ...updates } : c))
-    );
-    showToast("Contact updated.");
-  };
-
-  const handleRemoveContact = (
-    id: string,
-    reason: FilteredContactRow["reason"]
-  ) => {
-    const target = contacts.find((c) => c.id === id);
-    if (!target) return;
-    setContacts((prev) => prev.filter((c) => c.id !== id));
-    setFilteredContacts((prev) => [
-      {
-        id: `fc-${Date.now()}`,
-        name: target.name,
-        email: target.email,
-        company: target.company,
-        reason,
-      },
-      ...prev,
-    ]);
-    showToast(`Removed ${target.name} (${reason}).`);
-  };
-
-  const handleRestoreFilteredContact = (id: string) => {
-    const target = filteredContacts.find((c) => c.id === id);
-    if (!target) return;
-    setFilteredContacts((prev) => prev.filter((c) => c.id !== id));
-    setContacts((prev) => [
-      {
-        id: `c-restored-${Date.now()}`,
-        name: target.name,
-        email: target.email,
-        company: target.company,
-        context: "Restored contact",
-      },
-      ...prev,
-    ]);
-    showToast(`Restored ${target.name} to valid contacts.`);
-  };
-
-  const handleDeleteFilteredContact = (id: string) => {
-    const target = filteredContacts.find((c) => c.id === id);
-    setFilteredContacts((prev) => prev.filter((c) => c.id !== id));
-    if (target) {
-      showToast(`Deleted ${target.name} from filtered list.`);
-    }
-  };
-
   const createMockDraft = (index: number): DraftItem => ({
     id: `d-gen-${Date.now()}-${index}`,
     name: index % 2 === 0 ? "Carla Lim" : "Miguel Torres",
@@ -651,15 +668,44 @@ function EmployeeDashboardContent({
     },\n\nWe're reaching out from FSudoLab in Bulacan. Based on your ${settings.goal.toLowerCase()} focus (${settings.tone.toLowerCase()} tone), we'd love to help your team with a fast, modern website or custom web tool.\n\nWould you be open to a quick 15-minute chat this week?\n\nBest,\nFSudoLab Team`,
   });
 
-  const handleSaveAndGenerate = () => {
+  const persistLeadDiscoverySettings = async () => {
+    const response = await fetch("/api/lead-discovery/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enabled: settings.leadDiscoveryEnabled,
+        aiSettings: settings,
+        location: settings.leadDiscoveryLocation,
+        industry: settings.leadDiscoveryIndustry,
+        timeZone: settings.leadDiscoveryTimezone,
+      }),
+    });
+    const data = await response.json() as { error?: string };
+    if (!response.ok) {
+      throw new Error(data.error || "Could not save Lead Discovery settings.");
+    }
+  };
+
+  const handleSaveAndGenerate = async () => {
+    try {
+      await persistLeadDiscoverySettings();
+    } catch (saveError) {
+      showToast(saveError instanceof Error ? saveError.message : "Could not save campaign settings.");
+      return;
+    }
     const nextDraft = createMockDraft(generatedCounter);
     setGeneratedCounter((c) => c + 1);
     setDrafts((prev) => [nextDraft, ...prev]);
     showToast("Settings saved! Added a new AI draft to Pending Check.");
   };
 
-  const handleSaveSettings = () => {
-    showToast("Settings saved.");
+  const handleSaveSettings = async () => {
+    try {
+      await persistLeadDiscoverySettings();
+      showToast("Settings saved.");
+    } catch (saveError) {
+      showToast(saveError instanceof Error ? saveError.message : "Could not save campaign settings.");
+    }
   };
 
   const handleGenerateExtra = () => {
@@ -669,16 +715,41 @@ function EmployeeDashboardContent({
     showToast("1 extra AI draft added to Pending Check.");
   };
 
+  const persistLeadDraftUpdate = (
+    id: string,
+    updates: { status?: "Approved" | "Removed"; subject?: string; body?: string }
+  ) => {
+    if (!storedLeadDraftIds.has(id)) return;
+    void fetch("/api/leads/pending", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...updates }),
+    })
+      .then(async (response) => {
+        if (response.ok) return;
+        const data = await response.json() as { error?: string };
+        throw new Error(data.error || "Could not save Lead Discovery draft changes.");
+      })
+      .catch((saveError: Error) => showToast(saveError.message));
+  };
+
   const handleUpdateDraft = (id: string, updates: Partial<DraftItem>) => {
     setDrafts((prev) =>
       prev.map((d) => (d.id === id ? { ...d, ...updates } : d))
     );
+    if (updates.subject !== undefined || updates.body !== undefined) {
+      persistLeadDraftUpdate(id, {
+        subject: updates.subject,
+        body: updates.body,
+      });
+    }
   };
 
   const handleApproveDraft = (id: string) => {
     const target = drafts.find((d) => d.id === id);
     if (!target) return;
 
+    persistLeadDraftUpdate(id, { status: "Approved" });
     setDrafts((prev) => prev.filter((d) => d.id !== id));
     const newLog: QueueLogItem = {
       id: `q-${Date.now()}`,
@@ -696,6 +767,7 @@ function EmployeeDashboardContent({
 
   const handleRejectDraft = (id: string) => {
     const target = drafts.find((d) => d.id === id);
+    persistLeadDraftUpdate(id, { status: "Removed" });
     setDrafts((prev) => prev.filter((d) => d.id !== id));
     if (target) {
       showToast(`Removed draft for ${target.name}.`);
@@ -707,6 +779,7 @@ function EmployeeDashboardContent({
     const targets = drafts.filter((d) => idSet.has(d.id));
     if (targets.length === 0) return;
 
+    targets.forEach((target) => persistLeadDraftUpdate(target.id, { status: "Approved" }));
     setDrafts((prev) => prev.filter((d) => !idSet.has(d.id)));
     const timestamp = Date.now();
     const newLogs: QueueLogItem[] = targets.map((target, idx) => ({
@@ -732,6 +805,7 @@ function EmployeeDashboardContent({
     const targets = drafts.filter((d) => idSet.has(d.id));
     if (targets.length === 0) return;
 
+    targets.forEach((target) => persistLeadDraftUpdate(target.id, { status: "Removed" }));
     setDrafts((prev) => prev.filter((d) => !idSet.has(d.id)));
     showToast(
       `Removed ${targets.length} draft${targets.length === 1 ? "" : "s"}.`
@@ -765,7 +839,7 @@ function EmployeeDashboardContent({
       createdAt: "Just Saved",
     };
     setSavedEmails((prev) => [newSaved, ...prev]);
-    showToast(`Added "${item.title}" to Saved Email Library.`);
+    showToast(`Added "${item.title}" to Saved Drafts.`);
   };
 
   const handleUpdateSavedEmail = (
@@ -775,13 +849,13 @@ function EmployeeDashboardContent({
     setSavedEmails((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
     );
-    showToast(`Updated "${updates.title}" in Saved Email Library.`);
+    showToast(`Updated "${updates.title}" in Saved Drafts.`);
   };
 
   const handleSaveToPendingCheck = (draft: Omit<DraftItem, "id">) => {
     const newDraft: DraftItem = {
       ...draft,
-      id: `d-lib-${Date.now()}`,
+      id: `d-${Date.now()}`,
     };
     setDrafts((prev) => [newDraft, ...prev]);
     setActiveTab("pending");
@@ -854,7 +928,10 @@ function EmployeeDashboardContent({
   return (
     <DashboardShell
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={(tab) => {
+        if (tab === "library") setLibrarySection("contacts");
+        setActiveTab(tab);
+      }}
       pendingCount={drafts.length}
       queuedCount={queuedCount}
       profileName={profile.name}
@@ -879,12 +956,11 @@ function EmployeeDashboardContent({
       {/* Top Summary Stats Bar (shown on Queue & Reports tabs only) */}
       {activeTab !== "dashboard" &&
         activeTab !== "setup" &&
+        activeTab !== "leads" &&
         activeTab !== "pending" &&
         activeTab !== "library" &&
-        activeTab !== "contacts" &&
         activeTab !== "queue" &&
         activeTab !== "logs" &&
-        activeTab !== "accountActivity" &&
         activeTab !== "reports" &&
         activeTab !== "profile" &&
         activeTab !== "settings" && (
@@ -970,7 +1046,10 @@ function EmployeeDashboardContent({
             sentTodayCount={sentTodayCount}
             drafts={drafts}
             savedEmails={savedEmails}
-            onTabChange={setActiveTab}
+            onTabChange={(tab) => {
+              if (tab === "library") setLibrarySection("contacts");
+              setActiveTab(tab);
+            }}
             onApproveDraft={handleApproveDraft}
             onUpdateDraft={handleUpdateDraft}
             onRejectDraft={handleRejectDraft}
@@ -980,22 +1059,24 @@ function EmployeeDashboardContent({
 
         {activeTab === "setup" && (
           <CampaignSetupTab
-            contacts={contacts}
-            filteredContacts={filteredContacts}
             activeListName={activeContactListName}
-            savedContactLists={savedContactLists}
-            onLoadSampleContacts={handleLoadSampleContacts}
-            onLoadSavedList={handleLoadSavedContactList}
-            onSaveContactList={handleSaveContactList}
-            onDeleteSavedList={handleDeleteSavedContactList}
-            onUpdateContact={handleUpdateContact}
-            onRemoveContact={handleRemoveContact}
-            onRestoreFilteredContact={handleRestoreFilteredContact}
-            onDeleteFilteredContact={handleDeleteFilteredContact}
+            activeContactCount={contacts.length}
             settings={settings}
             onUpdateSettings={setSettings}
             onSaveAndGenerate={handleSaveAndGenerate}
             onGenerateExtra={handleGenerateExtra}
+            onOpenSavedLibrary={() => {
+              setLibrarySection("contacts");
+              setActiveTab("library");
+            }}
+          />
+        )}
+
+        {activeTab === "leads" && (
+          <LeadDiscoveryTab
+            campaignSettings={settings}
+            onCreateDraft={handleSaveToPendingCheck}
+            onOpenCampaignSettings={() => setActiveTab("setup")}
           />
         )}
 
@@ -1013,36 +1094,75 @@ function EmployeeDashboardContent({
         )}
 
         {activeTab === "library" && (
-          <SavedLibraryTab
-            savedEmails={savedEmails}
-            categories={emailCategories}
-            contacts={contacts}
-            onSaveToPendingCheck={handleSaveToPendingCheck}
-            onSendManually={handleSendManually}
-            onAddSavedEmail={handleAddSavedEmail}
-            onUpdateSavedEmail={handleUpdateSavedEmail}
-          />
+          <div className="space-y-5">
+            <div
+              role="group"
+              aria-label="Saved Library sections"
+              className="inline-flex rounded-xl border border-purple-100 bg-white p-1 shadow-sm"
+            >
+              <button
+                type="button"
+                aria-pressed={librarySection === "emails"}
+                onClick={() => setLibrarySection("emails")}
+                className={`rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  librarySection === "emails"
+                    ? "bg-purple-100 text-[#6D28D9]"
+                    : "text-[#64748B] hover:bg-purple-50"
+                }`}
+              >
+                Saved Drafts
+              </button>
+              <button
+                type="button"
+                aria-pressed={librarySection === "contacts"}
+                onClick={() => setLibrarySection("contacts")}
+                className={`rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  librarySection === "contacts"
+                    ? "bg-purple-100 text-[#6D28D9]"
+                    : "text-[#64748B] hover:bg-purple-50"
+                }`}
+              >
+                Contact Lists
+              </button>
+            </div>
+            {librarySection === "emails" ? (
+              <SavedLibraryTab
+                savedEmails={savedEmails}
+                categories={emailCategories}
+                contacts={contacts}
+                onSaveToPendingCheck={handleSaveToPendingCheck}
+                onSendManually={handleSendManually}
+                onAddSavedEmail={handleAddSavedEmail}
+                onUpdateSavedEmail={handleUpdateSavedEmail}
+              />
+            ) : (
+              <SavedContactListsTab
+                savedContactLists={savedContactLists}
+                activeListName={activeContactListName}
+                currentContacts={contacts}
+                currentFilteredContacts={filteredContacts}
+                onLoadSampleContacts={handleLoadSampleContacts}
+                onImportContacts={handleImportContactList}
+                onSaveContactList={handleSaveContactList}
+                onLoadSavedList={(list) => {
+                  handleLoadSavedContactList(list);
+                  setActiveTab("setup");
+                }}
+                onRenameSavedList={handleRenameSavedContactList}
+                onDeleteSavedList={handleDeleteSavedContactList}
+                onAddContact={handleAddSavedListContact}
+                onUpdateContact={handleUpdateSavedListContact}
+                onRemoveContact={handleRemoveSavedListContact}
+                onRestoreFilteredContact={handleRestoreSavedListFilteredContact}
+                onDeleteFilteredContact={handleDeleteSavedListFilteredContact}
+              />
+            )}
+          </div>
         )}
 
-        {activeTab === "contacts" && (
-          <SavedContactListsTab
-            savedContactLists={savedContactLists}
-            activeListName={activeContactListName}
-            onLoadSavedList={(list) => {
-              handleLoadSavedContactList(list);
-              setActiveTab("setup");
-            }}
-            onRenameSavedList={handleRenameSavedContactList}
-            onDeleteSavedList={handleDeleteSavedContactList}
-            onAddContact={handleAddSavedListContact}
-            onUpdateContact={handleUpdateSavedListContact}
-            onRemoveContact={handleRemoveSavedListContact}
-            onRestoreFilteredContact={handleRestoreSavedListFilteredContact}
-            onDeleteFilteredContact={handleDeleteSavedListFilteredContact}
-          />
+        {activeTab === "logs" && (
+          <QueueLogsTab logs={queueLogs} accountActivity={accountActivity} />
         )}
-
-        {activeTab === "logs" && <QueueLogsTab logs={queueLogs} />}
 
         {activeTab === "queue" && (
           <QueueTab
@@ -1064,10 +1184,6 @@ function EmployeeDashboardContent({
             savedEmails={savedEmails}
             onUpdateCategories={setEmailCategories}
           />
-        )}
-
-        {activeTab === "accountActivity" && (
-          <AccountActivityTab activity={accountActivity} />
         )}
 
         {activeTab === "profile" && (

@@ -740,14 +740,14 @@ export function ReportsTab({ onExportSummary }: ReportsTabProps) {
           </div>
         </div>
 
-        {/* Right Card — Most Used Saved Emails */}
+        {/* Right Card — Most Used Saved Drafts */}
         <div className="overflow-hidden rounded-[1.6rem] border border-[#E8E1F2] bg-white shadow-[0_12px_34px_rgba(20,9,42,0.07)]">
           <div className="border-b border-[#EEE8F5] bg-[#FCFAFF] px-4 py-4 sm:px-5">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-[#14092A]">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-100 text-[#6D28D9]">
                 <Mail className="h-4 w-4" />
               </span>
-              Most Used Saved Emails
+              Most Used Saved Drafts
             </h3>
           </div>
 

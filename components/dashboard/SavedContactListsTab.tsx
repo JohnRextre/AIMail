@@ -1,17 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import {
+  BookmarkPlus,
+  CheckCircle2,
   Check,
   Eye,
   FileSpreadsheet,
   Pencil,
   Search,
   Trash2,
+  Upload,
   Users,
   X,
 } from "lucide-react";
 import { ContactListViewerModal } from "./ContactListViewerModal";
+import { parseContactListCsv } from "@/lib/contact-list-csv";
 import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import { PaginationFooter } from "./PaginationFooter";
 import type {
@@ -23,6 +27,15 @@ import type {
 interface SavedContactListsTabProps {
   savedContactLists: SavedContactList[];
   activeListName: string | null;
+  currentContacts: ContactRow[];
+  currentFilteredContacts: FilteredContactRow[];
+  onLoadSampleContacts: (fileName?: string) => void;
+  onImportContacts: (
+    fileName: string,
+    contacts: ContactRow[],
+    filteredContacts: FilteredContactRow[]
+  ) => void;
+  onSaveContactList: (name: string) => void;
   onLoadSavedList: (list: SavedContactList) => void;
   onRenameSavedList: (id: string, newName: string) => void;
   onDeleteSavedList: (id: string) => void;
@@ -51,6 +64,11 @@ const SHOW_OPTIONS: OwnerSelectOption<number>[] = [5, 8, 10, 20].map(
 export function SavedContactListsTab({
   savedContactLists,
   activeListName,
+  currentContacts,
+  currentFilteredContacts,
+  onLoadSampleContacts,
+  onImportContacts,
+  onSaveContactList,
   onLoadSavedList,
   onRenameSavedList,
   onDeleteSavedList,
@@ -66,6 +84,17 @@ export function SavedContactListsTab({
   const [previewListId, setPreviewListId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const duplicateCount = currentFilteredContacts.filter(
+    (contact) => contact.reason === "Duplicate Email"
+  ).length;
+  const unsubscribedCount = currentFilteredContacts.filter(
+    (contact) => contact.reason === "Unsubscribed"
+  ).length;
+  const currentListIsSaved = savedContactLists.some(
+    (list) => list.name === activeListName
+  );
 
   const previewList =
     savedContactLists.find((l) => l.id === previewListId) ?? null;
@@ -105,6 +134,34 @@ export function SavedContactListsTab({
     setRenamingId(null);
   };
 
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    setUploadError(null);
+    setIsImporting(true);
+    try {
+      if (!file.name.toLowerCase().endsWith(".csv")) {
+        throw new Error("Please choose a CSV file. Excel files are not supported yet.");
+      }
+      const { contacts, filteredContacts } = parseContactListCsv(
+        await file.text()
+      );
+      if (contacts.length === 0) {
+        throw new Error("The CSV contains no unique contacts to import.");
+      }
+      onImportContacts(file.name, contacts, filteredContacts);
+    } catch (error) {
+      setUploadError(
+        error instanceof Error ? error.message : "Could not read the CSV file."
+      );
+    } finally {
+      setIsImporting(false);
+      input.value = "";
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Dark Midnight Purple Header Banner */}
@@ -116,7 +173,7 @@ export function SavedContactListsTab({
         <div className="relative flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">
-              Saved Contact Lists
+              Contact Lists
             </h2>
             <p className="mt-1 text-sm text-purple-200/80">
               View, edit, or update your saved CSV contact lists before loading
@@ -129,6 +186,102 @@ export function SavedContactListsTab({
           </span>
         </div>
       </div>
+
+      <section className="rounded-2xl border border-purple-100/80 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-[#14092A]">Upload Contact List</h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+              Optional. CSV columns: Name, Email, Company, and optional Context. Duplicate emails are filtered.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <label className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-3.5 py-2 text-sm font-semibold text-white transition hover:from-[#4C12C7] hover:to-[#891EEB] focus-within:ring-2 focus-within:ring-purple-500 focus-within:ring-offset-2">
+              <Upload className="h-4 w-4" />
+              Upload Contact List
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleFileChange}
+                className="sr-only"
+                disabled={isImporting}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={isImporting}
+              onClick={() => {
+                setUploadError(null);
+                onLoadSampleContacts("fsudolab_leads_sample.csv");
+              }}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-purple-200 bg-white px-3.5 py-2 text-sm font-semibold text-[#6D28D9] transition hover:bg-purple-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              Load Sample
+            </button>
+          </div>
+        </div>
+        {uploadError && (
+          <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-700">
+            {uploadError}
+          </p>
+        )}
+        {isImporting && (
+          <p role="status" className="mt-3 text-xs text-[#64748B]">
+            Reading CSV contact list...
+          </p>
+        )}
+        {currentContacts.length > 0 && (
+          <div className="mt-4 overflow-hidden rounded-xl border border-purple-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-purple-50/70 px-3.5 py-3">
+              <div>
+                <p className="text-xs font-bold text-[#14092A]">
+                  {activeListName ?? "Loaded Contact List"}
+                </p>
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  {currentContacts.length} valid · {duplicateCount} duplicates · {unsubscribedCount} unsubscribed
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={currentListIsSaved}
+                onClick={() => onSaveContactList(activeListName ?? "Contact_List.csv")}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-purple-200 bg-white px-3 py-2 text-xs font-semibold text-[#6D28D9] transition hover:bg-purple-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {currentListIsSaved ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <BookmarkPlus className="h-3.5 w-3.5" />
+                )}
+                {currentListIsSaved ? "Already Saved" : "Save Contact List"}
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-purple-100 text-[#475569]">
+                  <tr>
+                    <th className="px-3.5 py-2.5 font-semibold">Name</th>
+                    <th className="px-3.5 py-2.5 font-semibold">Company</th>
+                    <th className="px-3.5 py-2.5 font-semibold">Context</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-purple-100/70">
+                  {currentContacts.slice(0, 3).map((contact) => (
+                    <tr key={contact.id}>
+                      <td className="px-3.5 py-2.5">
+                        <div className="font-semibold text-[#14092A]">{contact.name}</div>
+                        <div className="text-[11px] text-[#64748B]">{contact.email}</div>
+                      </td>
+                      <td className="px-3.5 py-2.5 font-medium text-[#14092A]">{contact.company}</td>
+                      <td className="px-3.5 py-2.5 text-[#475569]">{contact.context}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Search & Show Toolbar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-purple-100/80 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
@@ -169,7 +322,7 @@ export function SavedContactListsTab({
           </h3>
           <p className="mt-1 text-sm text-[#475569]">
             {savedContactLists.length === 0
-              ? "Upload a CSV in Campaign & AI Setup and click Save Contact List."
+              ? "Upload a contact list above, then save it to your library."
               : "Try clearing your search query."}
           </p>
         </div>

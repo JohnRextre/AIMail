@@ -1,12 +1,11 @@
 export type DashboardTab =
   | "dashboard"
   | "setup"
+  | "leads"
   | "pending"
   | "library"
-  | "contacts"
   | "queue"
   | "logs"
-  | "accountActivity"
   | "settings"
   | "reports"
   | "profile";
@@ -106,6 +105,11 @@ export interface AISettings {
   goal: string;
   tone: string;
   instructions: string;
+  leadDiscoveryRules: string;
+  leadDiscoveryEnabled: boolean;
+  leadDiscoveryLocation: string;
+  leadDiscoveryIndustry: string;
+  leadDiscoveryTimezone: string;
   draftCount: number;
   contactsPerBatch: number;
   sendingTimes: string;
@@ -318,6 +322,11 @@ export const INITIAL_AI_SETTINGS: AISettings = {
   tone: "Friendly & Professional",
   instructions:
     "Introduce FSudoLab, a Bulacan-based web and software development team. Keep it short and ask for a quick chat.",
+  leadDiscoveryRules: "",
+  leadDiscoveryEnabled: false,
+  leadDiscoveryLocation: "Philippines",
+  leadDiscoveryIndustry: "All industries",
+  leadDiscoveryTimezone: "Asia/Manila",
   draftCount: 10,
   contactsPerBatch: 10,
   sendingTimes: "9:00 AM, 1:00 PM, 4:00 PM",
@@ -904,7 +913,7 @@ export const INITIAL_ADMIN_USERS: AdminUserAccount[] = [
     name: "Nina Reyes",
     email: "nina@fsudolab.com",
     role: "Employee",
-    accessSummary: "Upload CSV, check drafts, save emails, send batches",
+    accessSummary: "Upload CSV, check drafts, manage saved drafts, send batches",
     status: "Invite Sent",
   },
   {
@@ -944,7 +953,7 @@ export const INITIAL_ADMIN_USERS: AdminUserAccount[] = [
     name: "Ana Reyes",
     email: "ana@fsudolab.com",
     role: "Employee",
-    accessSummary: "Check drafts, manage saved email library, view queue",
+    accessSummary: "Check drafts, manage saved drafts, view queue",
     status: "Active",
   },
   {

@@ -154,7 +154,7 @@ function UserAccountModal({ initialUser, onClose, onSave }: UserModalProps) {
               <option value="Owner">Owner</option>
             </select>
           </div>
-          <p className="-mt-2 text-xs leading-relaxed text-[#64748B]">{initialUser ? (role === "Employee" ? "Sets up campaigns, checks and approves AI drafts, and manages saved emails and contacts." : "Monitors overall campaign progress, send queues, logs, and unsubscribes on mobile or desktop.") : "They receive an email link and choose their own password. Name, email, and role are set here."}</p>
+          <p className="-mt-2 text-xs leading-relaxed text-[#64748B]">{initialUser ? (role === "Employee" ? "Sets up campaigns, checks and approves AI drafts, and manages saved drafts and contacts." : "Monitors overall campaign progress, send queues, logs, and unsubscribes on mobile or desktop.") : "They receive an email link and choose their own password. Name, email, and role are set here."}</p>
           <label className="block text-xs font-semibold text-[#14092A]">Company<input value="FSudoLab" readOnly className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-purple-200 bg-slate-50 px-3.5 py-2.5 text-sm font-normal text-[#64748B]" /></label>
 
 
