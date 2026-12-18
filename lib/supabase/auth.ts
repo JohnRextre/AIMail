@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { clearAuthPersistencePreference } from "@/lib/supabase/session-persistence";
 
 export type AppRole = "employee" | "owner" | "admin";
 
@@ -75,6 +76,38 @@ export async function loadSignedInProfile(): Promise<SignedInProfile | null> {
     photoPath,
     photoError,
   };
+}
+
+export async function changeSignedInPassword(currentPassword: string, newPassword: string) {
+  if (!currentPassword) throw new Error("Enter your current password.");
+  if (!newPassword) throw new Error("Please enter a new password.");
+  if (newPassword.length < 8) throw new Error("New password must be at least 8 characters.");
+
+  const supabase = createClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+  if (userError) throw new Error(`Could not verify your account: ${userError.message}`);
+  if (!user?.email) throw new Error("Sign in again before changing your password.");
+
+  const { error: reauthenticationError } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: currentPassword,
+  });
+  if (reauthenticationError) {
+    if (
+      reauthenticationError.code === "invalid_credentials" ||
+      reauthenticationError.message.toLowerCase().includes("invalid login credentials")
+    ) {
+      throw new Error("Current password is incorrect.");
+    }
+    throw new Error(`Could not verify your current password: ${reauthenticationError.message}`);
+  }
+
+  const { data, error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+  if (updateError) throw new Error(`Could not update your password: ${updateError.message}`);
+  if (!data.user) throw new Error("Your password was not updated. Please try again.");
 }
 
 export async function updateEmployeeProfile(input: {
@@ -167,4 +200,5 @@ export async function updateEmployeeProfilePhoto(file: File) {
 export async function signOut() {
   const supabase = createClient();
   await supabase.auth.signOut();
+  clearAuthPersistencePreference();
 }

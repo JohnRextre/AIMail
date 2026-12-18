@@ -76,6 +76,7 @@ import {
 import {
   loadSignedInProfile,
   signOut,
+  changeSignedInPassword,
   updateEmployeeProfile,
   updateEmployeeProfilePhoto,
   type SignedInProfile,
@@ -340,7 +341,11 @@ function OwnerDashboardContent({
           />
         )}
         {activeTab === "profile" && (
-          <OwnerProfileTab profile={ownerProfile} onSave={setOwnerProfile} />
+          <OwnerProfileTab
+            profile={ownerProfile}
+            onSave={setOwnerProfile}
+            onChangePassword={changeSignedInPassword}
+          />
         )}
         {activeTab === "settings" && (
           <OwnerSettingsTab
@@ -1396,6 +1401,7 @@ function EmployeeDashboardContent({
             profile={profile}
             onSave={handleSaveEmployeeProfile}
             onSavePhoto={handleSaveEmployeePhoto}
+            onChangePassword={changeSignedInPassword}
             onToast={showToast}
             onActivity={recordActivity}
           />
@@ -1761,7 +1767,11 @@ function AdminDashboardContent({
         {activeTab === "auditLog" && <AdminAuditLogTab />}
         {activeTab === "settings" && <AdminSettingsTab />}
         {activeTab === "profile" && (
-          <AdminProfileTab profile={adminProfile} onSave={setAdminProfile} />
+          <AdminProfileTab
+            profile={adminProfile}
+            onSave={setAdminProfile}
+            onChangePassword={changeSignedInPassword}
+          />
         )}
       </FadeIn>
     </AdminDashboardShell>
