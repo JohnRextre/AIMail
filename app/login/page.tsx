@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   Eye,
   EyeOff,
-  Info,
   Lock,
   Mail,
 } from "lucide-react";
@@ -25,16 +24,83 @@ function LoginLogo() {
   );
 }
 
+function getSignInFeedback(error: unknown) {
+  const details = typeof error === "object" && error !== null ? error : null;
+  const code = details && "code" in details && typeof details.code === "string"
+    ? details.code.toLowerCase()
+    : "";
+  const status = details && "status" in details && typeof details.status === "number"
+    ? details.status
+    : 0;
+  const message = error instanceof Error
+    ? error.message.toLowerCase()
+    : details && "message" in details && typeof details.message === "string"
+      ? details.message.toLowerCase()
+      : "";
+
+  if (code === "invalid_credentials" || message.includes("invalid login credentials")) {
+    return { message: "The email or password you entered is incorrect.", invalidCredentials: true };
+  }
+  if (code === "email_not_confirmed") {
+    return { message: "Please verify your email address before signing in.", invalidCredentials: false };
+  }
+  if (status === 429 || code.includes("rate_limit") || code.includes("too_many_requests")) {
+    return { message: "Too many sign-in attempts. Please wait a moment and try again.", invalidCredentials: false };
+  }
+  if (error instanceof TypeError || message.includes("fetch") || message.includes("network")) {
+    return { message: "Unable to connect right now. Check your internet connection and try again.", invalidCredentials: false };
+  }
+  return { message: "We couldn't sign you in. Please try again.", invalidCredentials: false };
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [showForgotInfo, setShowForgotInfo] = useState(false);
   const [error, setError] = useState("");
+  const [emailInvalid, setEmailInvalid] = useState(false);
+  const [passwordInvalid, setPasswordInvalid] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [showSetupLink, setShowSetupLink] = useState(false);
+
+  useEffect(() => {
+    if (!error) return;
+    const timeout = window.setTimeout(() => setError(""), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [error]);
+
+  useEffect(() => {
+    let active = true;
+
+    const checkSession = async () => {
+      try {
+        const {
+          data: { user },
+          error: sessionError,
+        } = await createClient().auth.getUser();
+
+        if (sessionError) throw sessionError;
+        if (active && user) {
+          router.replace("/dashboard");
+          return;
+        }
+      } catch {
+        if (active) {
+          setError("We couldn't check your sign-in session. Please try signing in again.");
+        }
+      } finally {
+        if (active) setCheckingSession(false);
+      }
+    };
+
+    void checkSession();
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   useEffect(() => {
     let active = true;
@@ -56,38 +122,47 @@ export default function LoginPage() {
 
     if (!trimmedEmail || !password.trim()) {
       setError("Please enter both your work email and password.");
+      setEmailInvalid(!trimmedEmail);
+      setPasswordInvalid(!password.trim());
       return;
     }
 
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailPattern.test(trimmedEmail)) {
       setError("Please enter a valid work email address.");
+      setEmailInvalid(true);
       return;
     }
 
     setError("");
+    setEmailInvalid(false);
+    setPasswordInvalid(false);
     setSubmitting(true);
-    let supabase;
     try {
-      supabase = createClient();
-    } catch (clientError) {
+      const supabase = createClient({ rememberMe });
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+
+      if (signInError) {
+        const feedback = getSignInFeedback(signInError);
+        setError(feedback.message);
+        setEmailInvalid(feedback.invalidCredentials);
+        setPasswordInvalid(feedback.invalidCredentials);
+        return;
+      }
+
+      router.push("/dashboard");
+      router.refresh();
+    } catch (signInError) {
+      const feedback = getSignInFeedback(signInError);
+      setError(feedback.message);
+      setEmailInvalid(feedback.invalidCredentials);
+      setPasswordInvalid(feedback.invalidCredentials);
+    } finally {
       setSubmitting(false);
-      setError(clientError instanceof Error ? clientError.message : "Supabase is not configured.");
-      return;
     }
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: trimmedEmail,
-      password,
-    });
-    setSubmitting(false);
-
-    if (signInError) {
-      setError(signInError.message);
-      return;
-    }
-
-    router.push("/dashboard");
-    router.refresh();
   };
 
   return (
@@ -182,10 +257,12 @@ export default function LoginPage() {
                         value={email}
                         onChange={(e) => {
                           setEmail(e.target.value);
+                          setEmailInvalid(false);
                           if (error) setError("");
                         }}
                         placeholder="name@fsudolab.com"
-                        className="w-full rounded-xl border border-[#E2E8F0] bg-white py-2.5 pl-10 pr-3.5 text-sm text-[#14092A] placeholder:text-[#94A3B8] transition-colors focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                        aria-invalid={emailInvalid}
+                        className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-sm text-[#14092A] placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 ${emailInvalid ? "border-red-300 focus:border-red-500 focus:ring-red-500/20" : "border-[#E2E8F0] focus:border-[#6D28D9] focus:ring-purple-500/20"}`}
                       />
                     </div>
                   </div>
@@ -209,10 +286,12 @@ export default function LoginPage() {
                         value={password}
                         onChange={(e) => {
                           setPassword(e.target.value);
+                          setPasswordInvalid(false);
                           if (error) setError("");
                         }}
                         placeholder="••••••••"
-                        className="w-full rounded-xl border border-[#E2E8F0] bg-white py-2.5 pl-10 pr-10 text-sm text-[#14092A] placeholder:text-[#94A3B8] transition-colors focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                        aria-invalid={passwordInvalid}
+                        className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-10 text-sm text-[#14092A] placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 ${passwordInvalid ? "border-red-300 focus:border-red-500 focus:ring-red-500/20" : "border-[#E2E8F0] focus:border-[#6D28D9] focus:ring-purple-500/20"}`}
                       />
                       <button
                         type="button"
@@ -243,33 +322,18 @@ export default function LoginPage() {
                       <span>Remember me</span>
                     </label>
 
-                    <button
-                      type="button"
-                      onClick={() => setShowForgotInfo((prev) => !prev)}
-                      className="text-xs font-semibold text-[#6D28D9] transition-colors hover:text-[#5B18E6]"
-                    >
+                    <Link href="/forgot-password" className="text-xs font-semibold text-[#6D28D9] transition-colors hover:text-[#5B18E6]">
                       Forgot password?
-                    </button>
+                    </Link>
                   </div>
-
-                  {/* Inline Forgot Password Banner */}
-                  {showForgotInfo && (
-                    <div className="flex items-start gap-2.5 rounded-xl border border-purple-200 bg-purple-50/80 p-3 text-xs leading-relaxed text-[#14092A]">
-                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#6D28D9]" />
-                      <span>
-                        Please contact your System Administrator to reset your
-                        account credentials.
-                      </span>
-                    </div>
-                  )}
 
                   {/* Primary Submit Button */}
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || checkingSession}
                     className="w-full rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-3 text-sm font-semibold text-white shadow-md shadow-purple-600/25 transition-all duration-200 ease-out hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.03] active:scale-[0.98] hover:shadow-lg hover:shadow-purple-600/30 disabled:opacity-60"
                   >
-                    {submitting ? "Signing in..." : "Sign In"}
+                    {checkingSession ? "Checking session..." : submitting ? "Signing in..." : "Sign In"}
                   </button>
                 </form>
 

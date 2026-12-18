@@ -1,5 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  AUTH_SESSION_PERSISTENCE_COOKIE,
+  getAuthCookieOptions,
+} from "@/lib/supabase/session-persistence";
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -20,8 +24,14 @@ export async function middleware(request: NextRequest) {
           request.cookies.set(name, value);
         });
         supabaseResponse = NextResponse.next({ request });
+        const rememberMe =
+          request.cookies.get(AUTH_SESSION_PERSISTENCE_COOKIE)?.value !== "session";
         cookiesToSet.forEach(({ name, value, options }) => {
-          supabaseResponse.cookies.set(name, value, options);
+          supabaseResponse.cookies.set(
+            name,
+            value,
+            getAuthCookieOptions(options, rememberMe, value),
+          );
         });
       },
     },
@@ -32,5 +42,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/login", "/setup", "/accept-invite"],
+  matcher: ["/dashboard/:path*", "/login", "/setup", "/accept-invite", "/forgot-password", "/reset-password"],
 };

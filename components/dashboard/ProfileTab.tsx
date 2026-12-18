@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import { Camera, CheckCircle2, Eye, EyeOff, KeyRound, UserCircle2, X } from "lucide-react";
 
@@ -31,6 +31,7 @@ interface ProfileTabProps {
     photoError: string | null;
     warnings: string[];
   }>;
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   onToast: (message: string) => void;
   onActivity?: (action: string, detail: string) => void;
 }
@@ -39,7 +40,7 @@ function initials(name: string) {
   return name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "EM";
 }
 
-export function ProfileTab({ profile, onSave, onSavePhoto, onToast, onActivity }: ProfileTabProps) {
+export function ProfileTab({ profile, onSave, onSavePhoto, onChangePassword, onToast, onActivity }: ProfileTabProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [form, setForm] = useState(profile);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -48,12 +49,21 @@ export function ProfileTab({ profile, onSave, onSavePhoto, onToast, onActivity }
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [passwordErrors, setPasswordErrors] = useState<Partial<Record<"current" | "new" | "confirm", boolean>>>({});
   const [photoDraft, setPhotoDraft] = useState<string | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [photoZoom, setPhotoZoom] = useState(1);
   const [photoX, setPhotoX] = useState(0);
   const [photoY, setPhotoY] = useState(0);
+
+  useEffect(() => {
+    if (!passwordMessage) return;
+    const timeout = window.setTimeout(() => setPasswordMessage(null), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [passwordMessage]);
 
   const updateForm = (updates: Partial<EmployeeProfile>) => setForm((previous) => ({ ...previous, ...updates }));
 
@@ -166,28 +176,100 @@ export function ProfileTab({ profile, onSave, onSavePhoto, onToast, onActivity }
   const passwordStrength = passwordScore <= 2 ? "Weak" : passwordScore <= 4 ? "Medium" : "Strong";
   const passwordColor = passwordScore <= 2 ? "bg-red-500" : passwordScore <= 4 ? "bg-amber-500" : "bg-emerald-500";
 
-  const handlePassword = () => {
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      onToast("Please complete all password fields.");
+  const handlePassword = async () => {
+    const nextErrors: typeof passwordErrors = {};
+    if (!currentPassword) nextErrors.current = true;
+    if (!newPassword || newPassword.length < 8) nextErrors.new = true;
+    if (!confirmPassword) nextErrors.confirm = true;
+    if (newPassword && confirmPassword && newPassword !== confirmPassword) {
+      nextErrors.new = true;
+      nextErrors.confirm = true;
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setPasswordErrors(nextErrors);
+      setPasswordMessage({
+        type: "error",
+        text: !currentPassword
+          ? "Please enter your current password."
+          : !newPassword
+            ? "Please enter a new password."
+          : newPassword.length < 8
+            ? "New password must be at least 8 characters."
+            : !confirmPassword
+              ? "Please confirm your new password."
+            : newPassword !== confirmPassword
+              ? "New passwords do not match."
+              : "Please complete all password fields.",
+      });
       return;
     }
-    if (newPassword.length < 8) {
-      onToast("New password must be at least 8 characters.");
-      return;
+
+    setPasswordMessage(null);
+    setIsChangingPassword(true);
+    try {
+      await onChangePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordMessage({ type: "success", text: "Password updated successfully." });
+      onActivity?.("Password changed", "Workspace password was updated successfully.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not update your password.";
+      const currentPasswordWasRejected =
+        message.toLowerCase().includes("current password") ||
+        message.toLowerCase().includes("invalid login credentials");
+      setPasswordErrors(currentPasswordWasRejected ? { current: true } : { new: true });
+      setPasswordMessage({
+        type: "error",
+        text: message,
+      });
+    } finally {
+      setIsChangingPassword(false);
     }
-    if (newPassword !== confirmPassword) {
-      onToast("New passwords do not match.");
-      return;
-    }
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    onActivity?.("Password changed", "Workspace password was updated successfully.");
-    onToast("Password updated");
   };
 
-  const passwordField = (label: string, value: string, setValue: (value: string) => void, visible: boolean, setVisible: (value: boolean) => void) => (
-    <label className="block text-sm font-semibold text-[#14092A]">{label}<span className="relative mt-2 block"><input type={visible ? "text" : "password"} value={value} onChange={(event) => setValue(event.target.value)} className="w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 pr-11 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /><button type="button" onClick={() => setVisible(!visible)} aria-label={`Show or hide ${label}`} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#6D28D9]">{visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></span></label>
+  const passwordField = (
+    key: "current" | "new" | "confirm",
+    label: string,
+    value: string,
+    visible: boolean,
+    setVisible: (value: boolean) => void,
+  ) => (
+    <label className="block text-sm font-semibold text-[#14092A]">
+      {label}
+      <span className="relative mt-2 block">
+        <input
+          type={visible ? "text" : "password"}
+          value={value}
+          aria-invalid={Boolean(passwordErrors[key])}
+          onChange={(event) => {
+            const nextValue = event.target.value;
+            if (key === "current") setCurrentPassword(nextValue);
+            if (key === "new") setNewPassword(nextValue);
+            if (key === "confirm") setConfirmPassword(nextValue);
+            setPasswordErrors((previous) => {
+              const next = { ...previous };
+              delete next[key];
+              if (key === "new" || key === "confirm") {
+                delete next.new;
+                delete next.confirm;
+              }
+              return next;
+            });
+            setPasswordMessage(null);
+          }}
+          className={`w-full rounded-xl border bg-[#FAF8FF] px-3.5 py-3 pr-11 text-sm font-normal outline-none focus:ring-2 ${
+            passwordErrors[key]
+              ? "border-red-300 focus:border-red-500 focus:ring-red-500/15"
+              : "border-purple-100 focus:border-[#6D28D9] focus:ring-purple-500/15"
+          }`}
+        />
+        <button type="button" onClick={() => setVisible(!visible)} aria-label={`Show or hide ${label}`} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#6D28D9]">
+          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </button>
+      </span>
+    </label>
   );
 
   return (
@@ -200,7 +282,42 @@ export function ProfileTab({ profile, onSave, onSavePhoto, onToast, onActivity }
         <div className="rounded-2xl border border-purple-100/80 bg-white p-5 shadow-sm sm:p-6"><div className="mb-5"><h3 className="text-base font-bold text-[#14092A]">Personal Information</h3><p className="mt-1 text-sm text-[#64748B]">Keep your employee details up to date.</p></div><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold text-[#14092A]">First Name<input maxLength={80} value={form.firstName} onChange={(event) => updateForm({ firstName: event.target.value, name: `${event.target.value} ${form.lastName}`.trim() })} className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label><label className="text-sm font-semibold text-[#14092A]">Last Name<input maxLength={80} value={form.lastName} onChange={(event) => updateForm({ lastName: event.target.value, name: `${form.firstName} ${event.target.value}`.trim() })} className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label><label className="text-sm font-semibold text-[#14092A]">Employee ID<input maxLength={50} value={form.employeeId} onChange={(event) => updateForm({ employeeId: event.target.value })} placeholder="Enter your employee ID" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label><label className="text-sm font-semibold text-[#14092A]">Work Email<input value={form.email} readOnly className="mt-2 w-full cursor-not-allowed rounded-xl border border-purple-100 bg-slate-50 px-3.5 py-3 text-sm text-[#64748B] outline-none" /></label><label className="text-sm font-semibold text-[#14092A]">Phone Number<input maxLength={40} value={form.phone} onChange={(event) => updateForm({ phone: event.target.value })} placeholder="+63 9XX XXX XXXX" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label><label className="text-sm font-semibold text-[#14092A]">Department / Team<input maxLength={100} value={form.department} onChange={(event) => updateForm({ department: event.target.value })} placeholder="Enter your department or team" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" /></label></div><button type="button" onClick={handleSave} disabled={isSaving} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-3 text-sm font-semibold text-white shadow-md shadow-purple-600/20 disabled:cursor-wait disabled:opacity-70"><CheckCircle2 className="h-4 w-4" /> {isSaving ? "Saving..." : "Save Profile"}</button></div>
       </div>
 
-      <div className="rounded-2xl border border-purple-100/80 bg-white p-5 shadow-sm sm:p-6"><div className="mb-5 flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-100 text-[#6D28D9]"><KeyRound className="h-5 w-5" /></span><div><h3 className="text-base font-bold text-[#14092A]">Account Security</h3><p className="mt-1 text-sm text-[#64748B]">Change your workspace password.</p></div></div><div className="grid gap-4 md:grid-cols-3">{passwordField("Current Password", currentPassword, setCurrentPassword, showCurrent, setShowCurrent)}{passwordField("New Password", newPassword, setNewPassword, showNew, setShowNew)}{passwordField("Confirm New Password", confirmPassword, setConfirmPassword, showConfirm, setShowConfirm)}</div>{newPassword && <div className="mt-4 rounded-xl border border-purple-100 bg-[#FAF8FF] p-3"><div className="flex items-center justify-between text-xs font-semibold"><span className="text-[#475569]">Password strength</span><span className={passwordScore <= 2 ? "text-red-600" : passwordScore <= 4 ? "text-amber-600" : "text-emerald-600"}>{passwordStrength}</span></div><div className="mt-2 flex gap-1">{[0, 1, 2, 3, 4].map((index) => <span key={index} className={`h-1.5 flex-1 rounded-full ${index < passwordScore ? passwordColor : "bg-purple-100"}`} />)}</div><div className="mt-3 grid gap-1 text-xs sm:grid-cols-2">{passwordChecks.map((check) => <span key={check.label} className={check.valid ? "text-emerald-600" : "text-[#64748B]"}>{check.valid ? "✓" : "○"} {check.label}</span>)}</div></div>}<button type="button" onClick={handlePassword} className="mt-5 inline-flex items-center gap-2 rounded-xl border border-purple-200 bg-white px-5 py-3 text-sm font-semibold text-[#6D28D9] hover:bg-purple-50"><UserCircle2 className="h-4 w-4" /> Update Password</button></div>
+      <div className="rounded-2xl border border-purple-100/80 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-5 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-100 text-[#6D28D9]"><KeyRound className="h-5 w-5" /></span>
+          <div>
+            <h3 className="text-base font-bold text-[#14092A]">Account Security</h3>
+            <p className="mt-1 text-sm text-[#64748B]">Change your workspace password.</p>
+          </div>
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {passwordField("current", "Current Password", currentPassword, showCurrent, setShowCurrent)}
+          {passwordField("new", "New Password", newPassword, showNew, setShowNew)}
+          {passwordField("confirm", "Confirm New Password", confirmPassword, showConfirm, setShowConfirm)}
+        </div>
+        {passwordMessage && (
+          <p role={passwordMessage.type === "error" ? "alert" : "status"} className={`mt-3 text-sm ${passwordMessage.type === "error" ? "text-red-600" : "text-emerald-700"}`}>
+            {passwordMessage.text}
+          </p>
+        )}
+        {newPassword && (
+          <div className="mt-4 rounded-xl border border-purple-100 bg-[#FAF8FF] p-3">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span className="text-[#475569]">Password strength</span>
+              <span className={passwordScore <= 2 ? "text-red-600" : passwordScore <= 4 ? "text-amber-600" : "text-emerald-600"}>{passwordStrength}</span>
+            </div>
+            <div className="mt-2 flex gap-1">{[0, 1, 2, 3, 4].map((index) => <span key={index} className={`h-1.5 flex-1 rounded-full ${index < passwordScore ? passwordColor : "bg-purple-100"}`} />)}</div>
+            <div className="mt-3 grid gap-1 text-xs sm:grid-cols-2">
+              {passwordChecks.map((check) => <span key={check.label} className={check.valid ? "text-emerald-600" : "text-[#64748B]"}>{check.valid ? "✓" : "○"} {check.label}</span>)}
+            </div>
+          </div>
+        )}
+        <div className="mt-5 flex flex-wrap items-center gap-4">
+          <button type="button" onClick={() => void handlePassword()} disabled={isChangingPassword} className="inline-flex items-center gap-2 rounded-xl border border-purple-200 bg-white px-5 py-3 text-sm font-semibold text-[#6D28D9] hover:bg-purple-50 disabled:cursor-wait disabled:opacity-60">
+            <UserCircle2 className="h-4 w-4" /> {isChangingPassword ? "Updating..." : "Update Password"}
+          </button>
+        </div>
+      </div>
 
       {photoDraft && typeof document !== "undefined"
         ? createPortal(
