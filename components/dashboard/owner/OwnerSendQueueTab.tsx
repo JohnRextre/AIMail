@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowUpRight, CheckCircle2, Search, Send } from "lucide-react";
 import { PaginationFooter } from "../PaginationFooter";
-import { INITIAL_QUEUE_LOGS, type QueueLogItem } from "../types";
+import type { QueueLogItem } from "../types";
 import { OwnerSelect, type OwnerSelectOption } from "./OwnerSelect";
 import { OwnerActivityDetailsModal } from "./OwnerActivityDetailsModal";
 
@@ -14,9 +14,7 @@ type BatchFilter =
   | "4:00 PM Batch"
   | "Manual Send";
 
-const QUEUED_ITEMS = INITIAL_QUEUE_LOGS.filter(
-  (item) => item.status === "Approved / Queued"
-);
+const QUEUED_ITEMS: QueueLogItem[] = [];
 
 const BATCH_FILTERS: BatchFilter[] = [
   "All",

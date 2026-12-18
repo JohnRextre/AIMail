@@ -2,21 +2,14 @@
 
 import { useState, useRef, useEffect } from "react";
 import {
-  AlertTriangle,
   Bell,
   CheckCircle2,
-  FileSpreadsheet,
-  Globe,
-  KeyRound,
-  Send,
-  ShieldCheck,
-  Sparkles,
-  UserPlus,
+  type LucideIcon,
 } from "lucide-react";
 
 interface NotificationItem {
   id: string;
-  icon: typeof Sparkles;
+  icon: LucideIcon;
   iconColor: string;
   iconBg: string;
   message: string;
@@ -24,135 +17,9 @@ interface NotificationItem {
   unread: boolean;
 }
 
-const EMPLOYEE_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "n-1",
-    icon: Sparkles,
-    iconColor: "text-[#6D28D9]",
-    iconBg: "bg-purple-50",
-    message: "3 new AI email drafts are ready on Pending Check.",
-    time: "5 mins ago",
-    unread: true,
-  },
-  {
-    id: "n-2",
-    icon: Send,
-    iconColor: "text-emerald-600",
-    iconBg: "bg-emerald-50",
-    message: "9:00 AM Batch finished: 10 emails sent successfully.",
-    time: "2 hours ago",
-    unread: true,
-  },
-  {
-    id: "n-3",
-    icon: FileSpreadsheet,
-    iconColor: "text-amber-600",
-    iconBg: "bg-amber-50",
-    message:
-      "2 duplicate emails and 1 unsubscribed address were removed from your last upload.",
-    time: "Yesterday",
-    unread: true,
-  },
-  {
-    id: "n-4",
-    icon: AlertTriangle,
-    iconColor: "text-red-600",
-    iconBg: "bg-red-50",
-    message: "1 email failed to deliver to rafael@old-domain-test.ph.",
-    time: "Yesterday",
-    unread: false,
-  },
-];
-
-const OWNER_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "on-1",
-    icon: Send,
-    iconColor: "text-emerald-600",
-    iconBg: "bg-emerald-50",
-    message: "9:00 AM Batch completed — 10 emails sent with 100% delivery.",
-    time: "10 mins ago",
-    unread: true,
-  },
-  {
-    id: "on-2",
-    icon: AlertTriangle,
-    iconColor: "text-amber-600",
-    iconBg: "bg-amber-50",
-    message:
-      "2 bounced emails were added to Unsubscribes & Bounces automatically.",
-    time: "1 hour ago",
-    unread: true,
-  },
-  {
-    id: "on-3",
-    icon: CheckCircle2,
-    iconColor: "text-[#6D28D9]",
-    iconBg: "bg-purple-50",
-    message:
-      "Maria Santos approved 7 drafts for the 1:00 PM Batch.",
-    time: "2 hours ago",
-    unread: false,
-  },
-];
-
-const ADMIN_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "an-1",
-    icon: KeyRound,
-    iconColor: "text-emerald-600",
-    iconBg: "bg-emerald-50",
-    message:
-      "API connection check passed: Google Gemini API and Resend are active.",
-    time: "8 mins ago",
-    unread: true,
-  },
-  {
-    id: "an-2",
-    icon: UserPlus,
-    iconColor: "text-[#6D28D9]",
-    iconBg: "bg-purple-50",
-    message:
-      "New team member access: Carlo Mendez signed in to Employee Workspace.",
-    time: "1 hour ago",
-    unread: true,
-  },
-  {
-    id: "an-3",
-    icon: Globe,
-    iconColor: "text-emerald-600",
-    iconBg: "bg-emerald-50",
-    message:
-      "Domain verification active: SPF and DKIM verified for fsudolab.com.",
-    time: "Yesterday",
-    unread: true,
-  },
-  {
-    id: "an-4",
-    icon: ShieldCheck,
-    iconColor: "text-[#6D28D9]",
-    iconBg: "bg-purple-50",
-    message:
-      "Safety lock verified: Employee check before sending is enforced.",
-    time: "2 days ago",
-    unread: false,
-  },
-];
-
-interface NotificationBellProps {
-  role?: "employee" | "owner" | "admin";
-}
-
-export function NotificationBell({ role = "employee" }: NotificationBellProps) {
-  const initialList =
-    role === "admin"
-      ? ADMIN_NOTIFICATIONS
-      : role === "owner"
-        ? OWNER_NOTIFICATIONS
-        : EMPLOYEE_NOTIFICATIONS;
-
+export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
-  const [notifications, setNotifications] = useState(initialList);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const ref = useRef<HTMLDivElement | null>(null);
 
   const unreadCount = notifications.filter((n) => n.unread).length;
@@ -206,7 +73,11 @@ export function NotificationBell({ role = "employee" }: NotificationBellProps) {
 
           {/* Notification List */}
           <div className="max-h-80 divide-y divide-purple-100/70 overflow-y-auto">
-            {notifications.map((item) => {
+            {notifications.length === 0 ? (
+              <p className="px-4 py-8 text-center text-xs text-[#64748B]">
+                No notifications yet.
+              </p>
+            ) : notifications.map((item) => {
               const Icon = item.icon;
               return (
                 <div
@@ -245,6 +116,8 @@ export function NotificationBell({ role = "employee" }: NotificationBellProps) {
                   <CheckCircle2 className="mr-1 inline h-3 w-3 text-[#6D28D9]" />
                   {unreadCount} unread notification{unreadCount > 1 ? "s" : ""}
                 </>
+              ) : notifications.length === 0 ? (
+                "No notifications yet."
               ) : (
                 "All caught up!"
               )}

@@ -1,13 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import {
   Clock,
+  FileText,
   FolderOpen,
+  Link2,
   Plus,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
+import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
+import {
+  CAMPAIGN_PROFILE_FOLDER,
+  DRAFT_ATTACHMENT_BUCKET,
+  MAX_ATTACHMENT_FILE_SIZE,
+  isAllowedAttachment,
+} from "@/lib/campaign-defaults";
+import { LEAD_DISCOVERY_INDUSTRIES } from "@/lib/lead-discovery";
 import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import { HOUR_VALUES, MINUTE_VALUES, TimeWheelColumn } from "./TimeWheelColumn";
 import {
@@ -16,13 +27,44 @@ import {
   toTimeInputValue,
   type TimeParts,
 } from "./timeUtils";
-import type { AISettings } from "./types";
+import type { AISettings, CampaignPreset, CompanyProfileAttachment } from "./types";
+
+interface CampaignPreviewDraft {
+  subject: string;
+  body: string;
+}
+
+interface CampaignPreview extends CampaignPreviewDraft {
+  settingsSignature: string;
+}
+
+interface CampaignPreviewError {
+  message: string;
+  settingsSignature: string;
+}
 
 interface CampaignSetupTabProps {
   settings: AISettings;
   onUpdateSettings: (next: AISettings) => void;
-  onSaveAndGenerate: () => void;
-  onGenerateExtra: () => void;
+  onSaveSettings: () => void;
+  settingsAreDirty: boolean;
+  settingsLoaded: boolean;
+  settingsSaving: boolean;
+  hasSavedSettings: boolean;
+  settingsLastSavedAt: string | null;
+  campaignPresets: CampaignPreset[];
+  campaignPresetsLoading: boolean;
+  onToast: (message: string) => void;
+  onSavePreset: (name: string) => Promise<CampaignPreset>;
+  onRenamePreset: (id: string, name: string) => Promise<CampaignPreset>;
+  onDeletePreset: (id: string) => Promise<void>;
+  onLoadPreset: (preset: CampaignPreset) => void;
+  onGeneratePreview: (
+    settings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyWebsite">
+  ) => Promise<CampaignPreviewDraft>;
+  companyProfile: CompanyProfileAttachment | null;
+  companyProfileAvailable: boolean;
+  onCompanyProfileChange: (profile: CompanyProfileAttachment | null) => void;
   activeListName: string | null;
   activeContactCount: number;
   onOpenSavedLibrary: () => void;
@@ -43,8 +85,23 @@ const TONE_OPTIONS: OwnerSelectOption<string>[] = [
 export function CampaignSetupTab({
   settings,
   onUpdateSettings,
-  onSaveAndGenerate,
-  onGenerateExtra,
+  onSaveSettings,
+  settingsAreDirty,
+  settingsLoaded,
+  settingsSaving,
+  hasSavedSettings,
+  settingsLastSavedAt,
+  campaignPresets,
+  campaignPresetsLoading,
+  onToast,
+  onSavePreset,
+  onRenamePreset,
+  onDeletePreset,
+  onLoadPreset,
+  onGeneratePreview,
+  companyProfile,
+  companyProfileAvailable,
+  onCompanyProfileChange,
   activeListName,
   activeContactCount,
   onOpenSavedLibrary,
@@ -57,9 +114,175 @@ export function CampaignSetupTab({
   >("below");
   const [sendingTimePickerMaxHeight, setSendingTimePickerMaxHeight] = useState(0);
   const [sendingTimeError, setSendingTimeError] = useState("");
+  const [selectedPresetId, setSelectedPresetId] = useState("");
+  const [presetName, setPresetName] = useState("");
+  const [presetBusy, setPresetBusy] = useState(false);
+  const [confirmDeletePresetId, setConfirmDeletePresetId] = useState("");
+  const [preview, setPreview] = useState<CampaignPreview | null>(null);
+  const [previewError, setPreviewError] = useState<CampaignPreviewError | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [profileUploadBusy, setProfileUploadBusy] = useState(false);
+  const [profileRemovalBusy, setProfileRemovalBusy] = useState(false);
   const sendingTimeValues = settings.sendingTimes
     .split(",")
     .map((time) => time.trim());
+  const selectedPreset = campaignPresets.find((preset) => preset.id === selectedPresetId) ?? null;
+  const previewSettings = {
+    goal: settings.goal,
+    tone: settings.tone,
+    instructions: settings.instructions,
+    companyWebsite: settings.companyWebsite,
+  };
+  const previewSettingsSignature = JSON.stringify(previewSettings);
+  const formattedSavedAt = settingsLastSavedAt
+    ? new Date(settingsLastSavedAt).toLocaleString()
+    : null;
+
+  const handleSavePreset = async () => {
+    setPresetBusy(true);
+    try {
+      const preset = await onSavePreset(presetName);
+      setSelectedPresetId(preset.id);
+      setPresetName(preset.name);
+      onToast(`Saved preset "${preset.name}".`);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Could not save campaign preset.");
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  const handleRenamePreset = async () => {
+    if (!selectedPreset) return;
+    setPresetBusy(true);
+    try {
+      const renamed = await onRenamePreset(selectedPreset.id, presetName);
+      setPresetName(renamed.name);
+      onToast(`Renamed preset to "${renamed.name}".`);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Could not rename campaign preset.");
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  const handleDeletePreset = async () => {
+    if (!selectedPreset) return;
+    setPresetBusy(true);
+    try {
+      await onDeletePreset(selectedPreset.id);
+      setSelectedPresetId("");
+      setPresetName("");
+      setConfirmDeletePresetId("");
+      onToast("Campaign preset deleted.");
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Could not delete campaign preset.");
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  const handleGeneratePreview = async () => {
+    setPreviewLoading(true);
+    setPreviewError(null);
+    const settingsSignature = previewSettingsSignature;
+    try {
+      const generated = await onGeneratePreview(previewSettings);
+      setPreview({ ...generated, settingsSignature });
+    } catch (error) {
+      setPreviewError({
+        message: error instanceof Error ? error.message : "Could not generate the preview.",
+        settingsSignature,
+      });
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleUploadCompanyProfile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    if (!isAllowedAttachment(file.name, file.type)) {
+      onToast("Attach a PDF, JPG, or PNG company profile.");
+      return;
+    }
+    if (file.size < 1 || file.size > MAX_ATTACHMENT_FILE_SIZE) {
+      onToast("The company profile must be 5 MB or smaller.");
+      return;
+    }
+
+    setProfileUploadBusy(true);
+    try {
+      const supabase = createBrowserSupabaseClient();
+      const storagePath = `${CAMPAIGN_PROFILE_FOLDER}/${crypto.randomUUID()}`;
+      const { error: uploadError } = await supabase.storage
+        .from(DRAFT_ATTACHMENT_BUCKET)
+        .upload(storagePath, file, {
+          cacheControl: "3600",
+          contentType: file.type,
+          upsert: false,
+        });
+      if (uploadError) {
+        throw new Error(`Could not upload the company profile: ${uploadError.message}`);
+      }
+
+      let response: Response;
+      try {
+        response = await fetch("/api/lead-discovery/settings/profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileName: file.name,
+            contentType: file.type,
+            fileSize: file.size,
+            storagePath,
+          }),
+        });
+      } catch {
+        throw new Error("Could not confirm the uploaded profile. Reload Campaign & AI Setup before trying again.");
+      }
+      const data = await response.json() as {
+        error?: string;
+        warning?: string;
+        profile?: CompanyProfileAttachment;
+      };
+      if (!response.ok || !data.profile) {
+        const { error: cleanupError } = await supabase.storage
+          .from(DRAFT_ATTACHMENT_BUCKET)
+          .remove([storagePath]);
+        throw new Error(cleanupError
+          ? `${data.error || "Could not save the company profile."} The uploaded file could not be cleaned up.`
+          : data.error || "Could not save the company profile.");
+      }
+
+      onCompanyProfileChange(data.profile);
+      onToast(data.warning ?? "Company profile saved and will be attached to new drafts.");
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Could not save the company profile.");
+    } finally {
+      setProfileUploadBusy(false);
+    }
+  };
+
+  const handleRemoveCompanyProfile = async () => {
+    setProfileRemovalBusy(true);
+    try {
+      const response = await fetch("/api/lead-discovery/settings/profile", {
+        method: "DELETE",
+      });
+      const data = await response.json() as { error?: string; warning?: string };
+      if (!response.ok) {
+        throw new Error(data.error || "Could not remove the company profile.");
+      }
+      onCompanyProfileChange(null);
+      onToast(data.warning ?? "Company profile removed from future drafts.");
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Could not remove the company profile.");
+    } finally {
+      setProfileRemovalBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (openSendingTimeIndex === null) return;
@@ -213,6 +436,17 @@ export function CampaignSetupTab({
             <p className="mt-0.5 text-xs text-[#475569]">
               AI uses these saved instructions to write your email drafts.
             </p>
+            <p aria-live="polite" className="mt-2 text-xs font-semibold text-[#6D28D9]">
+              {!settingsLoaded
+                ? "Loading saved settings..."
+                : settingsSaving
+                  ? `Saving changes${formattedSavedAt ? ` · Last saved ${formattedSavedAt}` : ""}`
+                  : settingsAreDirty
+                    ? `Unsaved changes${formattedSavedAt ? ` · Last saved ${formattedSavedAt}` : ""}`
+                    : hasSavedSettings
+                      ? `Saved${formattedSavedAt ? ` · ${formattedSavedAt}` : ""}`
+                      : "Not saved yet"}
+            </p>
           </div>
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#6D28D9]">
             <Sparkles className="h-4 w-4" />
@@ -220,6 +454,100 @@ export function CampaignSetupTab({
         </div>
 
         <div className="space-y-4 p-5 sm:p-6">
+          <section className="rounded-xl border border-purple-100 bg-[#FAF8FF] p-3.5">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <label className="text-xs font-semibold text-[#475569]">
+                Your campaign presets
+                <select
+                  value={selectedPresetId}
+                  onChange={(event) => {
+                    const preset = campaignPresets.find((item) => item.id === event.target.value);
+                    setSelectedPresetId(preset?.id ?? "");
+                    setPresetName(preset?.name ?? "");
+                    setConfirmDeletePresetId("");
+                  }}
+                  disabled={campaignPresetsLoading || presetBusy}
+                  className="mt-1.5 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-normal text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20 disabled:opacity-60"
+                >
+                  <option value="">
+                    {campaignPresetsLoading ? "Loading presets..." : "Select a personal preset"}
+                  </option>
+                  {campaignPresets.map((preset) => (
+                    <option key={preset.id} value={preset.id}>{preset.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-[#475569]">
+                Preset name
+                <input
+                  maxLength={80}
+                  value={presetName}
+                  onChange={(event) => setPresetName(event.target.value)}
+                  placeholder="e.g. Clinic outreach"
+                  className="mt-1.5 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-normal text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                />
+              </label>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleSavePreset}
+                disabled={presetBusy || !settingsLoaded || !presetName.trim()}
+                className="rounded-lg bg-purple-100 px-3 py-2 text-xs font-semibold text-[#5B18E6] disabled:opacity-50"
+              >
+                {presetBusy ? "Saving..." : "Save as preset"}
+              </button>
+              <button
+                type="button"
+                onClick={() => selectedPreset && onLoadPreset(selectedPreset)}
+                disabled={!selectedPreset || presetBusy}
+                className="rounded-lg border border-purple-200 bg-white px-3 py-2 text-xs font-semibold text-[#5B18E6] disabled:opacity-50"
+              >
+                Load selected
+              </button>
+              <button
+                type="button"
+                onClick={handleRenamePreset}
+                disabled={!selectedPreset || presetBusy || !presetName.trim() || presetName.trim() === selectedPreset?.name}
+                className="rounded-lg border border-purple-200 bg-white px-3 py-2 text-xs font-semibold text-[#5B18E6] disabled:opacity-50"
+              >
+                Rename selected
+              </button>
+              {confirmDeletePresetId === selectedPresetId && selectedPreset ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDeletePreset}
+                    disabled={presetBusy}
+                    className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50"
+                  >
+                    Confirm delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeletePresetId("")}
+                    disabled={presetBusy}
+                    className="rounded-lg border border-purple-200 bg-white px-3 py-2 text-xs font-semibold text-[#475569] disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeletePresetId(selectedPresetId)}
+                  disabled={!selectedPreset || presetBusy}
+                  className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50"
+                >
+                  Delete selected
+                </button>
+              )}
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-[#64748B]">
+              Presets are private to your account. Loading one changes the form; save campaign settings to apply it to the shared workspace.
+            </p>
+          </section>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-[#14092A]">
@@ -270,6 +598,111 @@ export function CampaignSetupTab({
             />
           </div>
 
+          <section className="space-y-4 rounded-xl border border-purple-100 bg-[#FAF8FF] p-3.5">
+            <div>
+              <label htmlFor="company-website" className="flex items-center gap-1.5 text-xs font-semibold text-[#14092A]">
+                <Link2 className="h-3.5 w-3.5 text-[#6D28D9]" />
+                Company Website
+              </label>
+              <input
+                id="company-website"
+                type="url"
+                maxLength={512}
+                value={settings.companyWebsite}
+                onChange={(event) =>
+                  onUpdateSettings({ ...settings, companyWebsite: event.target.value })
+                }
+                placeholder="https://yourcompany.com"
+                className="mt-1.5 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#14092A] placeholder:text-[#94A3B8] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+              />
+              <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
+                Shared across the workspace. AI receives it as context and new drafts include a “Learn more about us” link. Save campaign settings to apply website changes.
+              </p>
+            </div>
+
+            <div className="border-t border-purple-100 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#14092A]">
+                    <FileText className="h-3.5 w-3.5 text-[#6D28D9]" />
+                    Company Profile Attachment
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
+                    Attached automatically to new drafts only. Extra files can still be added to individual drafts.
+                  </p>
+                  {companyProfile && (
+                    <p className="mt-1.5 truncate text-xs font-medium text-[#475569]">
+                      {companyProfile.fileName} · {Math.max(1, Math.ceil(companyProfile.fileSize / 1024))} KB
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {companyProfile && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveCompanyProfile()}
+                      disabled={!settingsLoaded || profileRemovalBusy || profileUploadBusy || !companyProfileAvailable}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {profileRemovalBusy ? "Removing..." : "Remove"}
+                    </button>
+                  )}
+                  <label className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#6D28D9] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#5B18E6] ${!settingsLoaded || profileUploadBusy || profileRemovalBusy || !companyProfileAvailable ? "pointer-events-none opacity-50" : ""}`}>
+                    <FileText className="h-3.5 w-3.5" />
+                    {!settingsLoaded ? "Loading..." : profileUploadBusy ? "Uploading..." : companyProfile ? "Replace file" : "Upload profile"}
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                      disabled={!settingsLoaded || profileUploadBusy || profileRemovalBusy || !companyProfileAvailable}
+                      onChange={handleUploadCompanyProfile}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </div>
+              {!companyProfileAvailable && (
+                <p role="alert" className="mt-2 text-xs font-medium text-amber-800">
+                  Run <code>supabase/draft-attachments.sql</code> in Supabase to enable the private company-profile attachment.
+                </p>
+              )}
+              {companyProfileAvailable && (
+                <p className="mt-2 text-[10px] text-[#64748B]">
+                  Private PDF, JPG, or PNG · maximum 5 MB. Existing drafts are not changed when this file is replaced or removed.
+                </p>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-purple-100 bg-white p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-[#14092A]">AI draft preview</p>
+                <p className="mt-0.5 text-xs text-[#64748B]">
+                  Uses one Gemini request and generic placeholders; preview is not saved or sent.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleGeneratePreview}
+                disabled={previewLoading || !settingsLoaded}
+                className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-purple-100 px-3 py-2 text-xs font-semibold text-[#5B18E6] disabled:cursor-wait disabled:opacity-60"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {previewLoading ? "Generating..." : "Generate preview"}
+              </button>
+            </div>
+            {previewError?.settingsSignature === previewSettingsSignature && (
+              <p role="alert" className="mt-3 text-xs text-red-600">{previewError.message}</p>
+            )}
+            {preview?.settingsSignature === previewSettingsSignature && (
+              <div className="mt-3 rounded-lg border border-purple-100 bg-[#FAF8FF] p-3 text-sm">
+                <p className="font-semibold text-[#14092A]">Subject: {preview.subject}</p>
+                <p className="mt-2 whitespace-pre-wrap text-[#475569]">{preview.body}</p>
+              </div>
+            )}
+          </section>
+
           <details className="rounded-xl border border-purple-100 bg-[#FAF8FF]">
             <summary className="cursor-pointer px-3.5 py-3 text-sm font-semibold text-[#4C12C7]">
               Optional AI Rules for Lead Discovery
@@ -319,7 +752,7 @@ export function CampaignSetupTab({
                   Automatically discover leads each day
                 </span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-[#64748B]">
-                  Search at your Daily Sending Times and create up to five new drafts per day in Pending Check. Nothing is sent automatically.
+                  Search at your Daily Sending Times and create up to {settings.draftCount} new drafts per day in Pending Check. Nothing is sent automatically.
                 </span>
               </span>
             </label>
@@ -342,7 +775,11 @@ export function CampaignSetupTab({
                 </label>
                 <label className="text-xs font-semibold text-[#475569]">
                   Industry preference
-                  <select
+                  <input
+                    type="text"
+                    list="lead-discovery-industry-options"
+                    maxLength={80}
+                    placeholder="Choose or enter an industry"
                     value={settings.leadDiscoveryIndustry}
                     onChange={(event) =>
                       onUpdateSettings({
@@ -351,11 +788,15 @@ export function CampaignSetupTab({
                       })
                     }
                     className="mt-1.5 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-normal text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                  >
-                    {["All industries", "Food & Beverage", "Healthcare", "Logistics"].map((industry) => (
-                      <option key={industry}>{industry}</option>
+                  />
+                  <datalist id="lead-discovery-industry-options">
+                    {LEAD_DISCOVERY_INDUSTRIES.map((industry) => (
+                      <option key={industry} value={industry} />
                     ))}
-                  </select>
+                  </datalist>
+                  <span className="mt-1 block text-[11px] font-normal text-[#64748B]">
+                    Choose a suggestion or type a custom industry.
+                  </span>
                 </label>
               </div>
             )}
@@ -367,22 +808,27 @@ export function CampaignSetupTab({
                 htmlFor="draft-count"
                 className="block text-xs font-semibold text-[#14092A]"
               >
-                Number of Drafts to Create
+                Daily Auto-Discovery Draft Limit
               </label>
               <input
                 id="draft-count"
                 type="number"
                 min={1}
-                max={100}
+                max={5}
+                step={1}
                 value={settings.draftCount}
-                onChange={(e) =>
+                onChange={(event) => {
+                  const value = Number(event.target.value) || 1;
                   onUpdateSettings({
                     ...settings,
-                    draftCount: Number(e.target.value) || 1,
-                  })
-                }
+                    draftCount: Math.min(5, Math.max(1, Math.floor(value))),
+                  });
+                }}
                 className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
               />
+              <p className="mt-1 text-[11px] text-[#64748B]">
+                Applies to automatic discovery only. Limit: 1–5 drafts per day; every draft still needs review.
+              </p>
             </div>
 
             <div>
@@ -603,20 +1049,12 @@ export function CampaignSetupTab({
           <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
             <button
               type="button"
-              onClick={onSaveAndGenerate}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-purple-600/20 transition-all duration-200 hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.02] active:scale-[0.98]"
+              onClick={onSaveSettings}
+              disabled={settingsSaving || !settingsLoaded}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-purple-600/20 transition-all duration-200 hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.02] active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
             >
               <Sparkles className="h-4 w-4" />
-              <span>Save Settings &amp; Auto-Generate Drafts</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onGenerateExtra}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-purple-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#14092A] shadow-sm transition-all hover:border-[#6D28D9] hover:bg-purple-50"
-            >
-              <Plus className="h-4 w-4 text-[#6D28D9]" />
-              <span>Generate Extra Draft</span>
+              <span>{settingsSaving ? "Saving..." : "Save Campaign Settings"}</span>
             </button>
           </div>
         </div>

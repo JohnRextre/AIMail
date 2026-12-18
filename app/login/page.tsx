@@ -130,7 +130,7 @@ export default function LoginPage() {
             </div>
           </aside>
 
-          <div className="w-full max-w-[440px] lg:col-start-2">
+          <div className="mx-auto w-full max-w-[440px] lg:col-start-2">
           <FadeIn delay={0}>
             <div className="overflow-hidden rounded-3xl border border-purple-200/80 bg-white shadow-[0_25px_80px_rgba(8,3,25,0.38)]">
               {/* Purple top gradient accent bar */}

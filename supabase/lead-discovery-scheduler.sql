@@ -11,11 +11,14 @@ create table if not exists public.lead_discovery_settings (
   enabled boolean not null default false,
   ai_settings jsonb not null default '{}'::jsonb,
   search_location text not null default 'Philippines',
-  search_industry text not null default 'All industries',
+  search_industry text not null default 'Automatic (AI chooses)',
   time_zone text not null default 'Asia/Manila',
   daily_limit smallint not null default 5 check (daily_limit between 1 and 5),
   updated_at timestamptz not null default now()
 );
+
+alter table public.lead_discovery_settings
+  alter column search_industry set default 'Automatic (AI chooses)';
 
 alter table public.lead_discovery_settings enable row level security;
 drop policy if exists "lead_discovery_settings_authenticated"
