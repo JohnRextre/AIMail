@@ -149,11 +149,15 @@ function AddBlockedModal({ onClose, onAdd }: AddBlockedModalProps) {
 
 interface AdminUnsubscribedTabProps {
   contacts: AdminBlockedContact[];
+  isLoading: boolean;
+  loadError: string | null;
   onAddBlocked: (email: string, company: string, reason: string) => void;
 }
 
 export function AdminUnsubscribedTab({
   contacts,
+  isLoading,
+  loadError,
   onAddBlocked,
 }: AdminUnsubscribedTabProps) {
   const [search, setSearch] = useState("");
@@ -233,6 +237,17 @@ export function AdminUnsubscribedTab({
           </div>
         </div>
       </header>
+
+      {isLoading && (
+        <p role="status" className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800">
+          Loading the saved blocked-contact list…
+        </p>
+      )}
+      {loadError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+          {loadError} Manual additions cannot be saved until the list is available.
+        </p>
+      )}
 
       <div className="flex items-start gap-3 rounded-2xl border border-purple-100 bg-purple-50 px-4 py-3.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#6D28D9]">

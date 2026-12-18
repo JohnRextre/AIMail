@@ -32,6 +32,54 @@ body {
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
 }
 
+.draft-rich-text-editor ul,
+.draft-rich-text-editor ol {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.draft-rich-text-editor ul {
+  list-style-type: disc;
+}
+
+.draft-rich-text-editor ol {
+  list-style-type: decimal;
+}
+
+.draft-rich-text-editor li {
+  display: list-item;
+}
+
+.draft-email-preview ul,
+.draft-email-preview ol {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.draft-email-preview ul {
+  list-style-type: disc;
+}
+
+.draft-email-preview ol {
+  list-style-type: decimal;
+}
+
+.draft-email-preview li {
+  display: list-item;
+}
+
+.draft-email-preview a {
+  color: #6d28d9;
+  text-decoration: underline;
+}
+
+.draft-email-preview blockquote {
+  margin: 0.75rem 0;
+  border-left: 3px solid #c4b5fd;
+  padding-left: 0.75rem;
+  color: #475569;
+}
+
 .time-picker-wheel {
   scrollbar-width: none !important;
   -ms-overflow-style: none;
@@ -202,6 +250,7 @@ body[data-owner-theme="dark"] .owner-portal-dialog {
 
 body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-purple-50/70"],
 body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-purple-50"],
+body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-purple-50/60"],
 body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-[#FAF8FF]"],
 body[data-owner-theme="dark"] .owner-portal-dialog [class~="bg-[#FAF8FF]/70"] {
   background-color: #30223f !important;

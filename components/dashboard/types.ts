@@ -1,3 +1,5 @@
+import { AUTO_DISCOVERY_INDUSTRY } from "@/lib/lead-discovery";
+
 export type DashboardTab =
   | "dashboard"
   | "setup"
@@ -65,6 +67,24 @@ export interface SavedContactList {
   filteredContacts: FilteredContactRow[];
 }
 
+export interface DraftAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+  storagePath: string;
+  createdAt: string;
+  sourceType?: "draft" | "campaign_default";
+}
+
+export interface CompanyProfileAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+  updatedAt: string;
+}
+
 export interface DraftItem {
   id: string;
   name: string;
@@ -74,6 +94,8 @@ export interface DraftItem {
   category?: DraftCategory;
   subject: string;
   body: string;
+  bodyHtml?: string | null;
+  attachments?: DraftAttachment[];
 }
 
 export interface SavedEmailItem {
@@ -82,6 +104,7 @@ export interface SavedEmailItem {
   tag: SavedEmailTag;
   subject: string;
   body: string;
+  bodyHtml?: string;
   createdAt: string;
 }
 
@@ -99,12 +122,15 @@ export interface QueueLogItem {
   timestamp?: string;
   failureReason?: string;
   checkedBy?: string;
+  draftId?: string;
+  attachments?: DraftAttachment[];
 }
 
 export interface AISettings {
   goal: string;
   tone: string;
   instructions: string;
+  companyWebsite: string;
   leadDiscoveryRules: string;
   leadDiscoveryEnabled: boolean;
   leadDiscoveryLocation: string;
@@ -113,6 +139,13 @@ export interface AISettings {
   draftCount: number;
   contactsPerBatch: number;
   sendingTimes: string;
+}
+
+export interface CampaignPreset {
+  id: string;
+  name: string;
+  settings: AISettings;
+  updatedAt: string;
 }
 
 export const SAMPLE_CONTACTS: ContactRow[] = [
@@ -322,118 +355,16 @@ export const INITIAL_AI_SETTINGS: AISettings = {
   tone: "Friendly & Professional",
   instructions:
     "Introduce FSudoLab, a Bulacan-based web and software development team. Keep it short and ask for a quick chat.",
+  companyWebsite: "",
   leadDiscoveryRules: "",
   leadDiscoveryEnabled: false,
   leadDiscoveryLocation: "Philippines",
-  leadDiscoveryIndustry: "All industries",
+  leadDiscoveryIndustry: AUTO_DISCOVERY_INDUSTRY,
   leadDiscoveryTimezone: "Asia/Manila",
-  draftCount: 10,
+  draftCount: 5,
   contactsPerBatch: 10,
   sendingTimes: "9:00 AM, 1:00 PM, 4:00 PM",
 };
-
-export const INITIAL_DRAFTS: DraftItem[] = [
-  {
-    id: "d-1",
-    name: "Marco Reyes",
-    email: "marco@reyeshardware.ph",
-    company: "Reyes Hardware",
-    context: "Local retail store",
-    category: "Retail & Stores",
-    subject: "Custom Website & Software Solutions for Reyes Hardware",
-    body: "Hi Marco,\n\nWe're reaching out from FSudoLab, a Bulacan-based software development and web design team. We help local stores like Reyes Hardware grow online with fast, easy-to-use websites and inventory tools.\n\nWould you be open to a quick 15-minute chat this week?\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-2",
-    name: "Angela Cruz",
-    email: "angela@bulacandental.ph",
-    company: "Bulacan Dental Care",
-    context: "Needs patient booking",
-    category: "Clinics & Services",
-    subject: "Online Appointment System for Bulacan Dental Care",
-    body: "Hi Angela,\n\nI'm writing from FSudoLab in Bulacan. We build clean clinic websites with simple online booking so patients can schedule visits without calling.\n\nWould you like to see a quick sample of how this could work for Bulacan Dental Care?\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-3",
-    name: "Paolo Santos",
-    email: "paolo@santoslogistics.ph",
-    company: "Santos Logistics",
-    context: "Fleet & delivery",
-    category: "Logistics & Operations",
-    subject: "Simple Web Tools for Santos Logistics",
-    body: "Hi Paolo,\n\nWe're FSudoLab, a Bulacan-based web and software team. We help growing delivery businesses track jobs and manage daily tasks in one simple web dashboard.\n\nLet us know if you'd like a quick chat to share ideas.\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-4",
-    name: "Bianca Dela Cruz",
-    email: "bianca@maloloshomedepot.ph",
-    company: "Malolos Home Depot",
-    context: "Hardware & supplies",
-    category: "Retail & Stores",
-    subject: "Online Product Catalog for Malolos Home Depot",
-    body: "Hi Bianca,\n\nWe're FSudoLab, a local web development team in Bulacan. We can build a fast online catalog and inquiry page so contractors and homeowners around Malolos can browse your supplies anytime.\n\nOpen to a quick 15-minute chat this week?\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-5",
-    name: "Dr. Kenji Mendoza",
-    email: "kenji@meycauayanvet.ph",
-    company: "Meycauayan Vet Clinic",
-    context: "Pet clinic & grooming",
-    category: "Clinics & Services",
-    subject: "Easy Pet Booking Page for Meycauayan Vet Clinic",
-    body: "Hi Dr. Kenji,\n\nGreetings from FSudoLab in Bulacan! We help local clinics set up mobile-friendly websites with online appointment booking for checkups and grooming.\n\nWould you like us to share a quick demo tailored for Meycauayan Vet Clinic?\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-6",
-    name: "Ramon Garcia",
-    email: "ramon@plaridelfreight.ph",
-    company: "Plaridel Freight Express",
-    context: "Parcel & cargo tracking",
-    category: "Logistics & Operations",
-    subject: "Custom Dispatch & Tracking Portal for Plaridel Freight",
-    body: "Hi Ramon,\n\nWe're reaching out from FSudoLab, a software team based in Bulacan. We build straightforward web portals for cargo teams to log deliveries and update clients in real time.\n\nLet us know if you'd like to explore how this can help Plaridel Freight Express.\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-7",
-    name: "Teresita Lim",
-    email: "teresita@baliwagfreshmart.ph",
-    company: "Baliwag Fresh Mart",
-    context: "Grocery & retail",
-    category: "Retail & Stores",
-    subject: "Same-Day Order Page for Baliwag Fresh Mart",
-    body: "Hi Teresita,\n\nWe're FSudoLab from Bulacan. We help neighborhood groceries launch clean online order pages so regular buyers can reserve items for pickup or local delivery.\n\nWould you like to see a quick sample?\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-8",
-    name: "Dr. Marisol Aquino",
-    email: "marisol@sta-maria-eye.ph",
-    company: "Sta. Maria Optical Clinic",
-    context: "Optical & checkups",
-    category: "Clinics & Services",
-    subject: "Patient Scheduling & Record System for Sta. Maria Optical",
-    body: "Hi Dr. Marisol,\n\nI'm reaching out from FSudoLab in Bulacan. We design simple clinic websites and patient visit logs tailored for growing optical centers.\n\nOpen to a quick 15-minute chat this week?\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-9",
-    name: "Jericho Tan",
-    email: "jericho@marilaocoldchain.ph",
-    company: "Marilao Cold Chain",
-    context: "Cold storage & delivery",
-    category: "Logistics & Operations",
-    subject: "Client Booking & Inventory Portal for Marilao Cold Chain",
-    body: "Hi Jericho,\n\nWe're FSudoLab, a Bulacan software team. We help cold-storage and delivery teams replace messy spreadsheets with a clean, custom web dashboard.\n\nWould you be interested in a short walkthrough?\n\nBest,\nFSudoLab Team",
-  },
-  {
-    id: "d-10",
-    name: "Clarisse Mercado",
-    email: "clarisse@guiguintobakeshop.ph",
-    company: "Guiguinto Bakeshop",
-    context: "Bakery & catering",
-    category: "Retail & Stores",
-    subject: "Custom Cake & Catering Order Form for Guiguinto Bakeshop",
-    body: "Hi Clarisse,\n\nGreetings from FSudoLab in Bulacan! We build fast websites and custom order forms so bakeries can accept advance cake and catering bookings smoothly.\n\nLet us know if you'd like to chat!\n\nBest,\nFSudoLab Team",
-  },
-];
 
 export const INITIAL_SAVED_EMAILS: SavedEmailItem[] = [
   {
@@ -743,109 +674,6 @@ export const OWNER_UNSUBSCRIBES: UnsubscribeItem[] = [
     protected: true,
   },
 ];
-
-export const INITIAL_QUEUE_LOGS: QueueLogItem[] = [
-  {
-    id: "q-1",
-    recipient: "Elena Mendoza",
-    email: "elena@mendozabakery.ph",
-    company: "Mendoza Bakery",
-    subject: "Online Ordering Website for Mendoza Bakery",
-    body: "Hi Elena,\n\nWe are reaching out from FSudoLab, the company behind this email, to share a simple online ordering website idea for Mendoza Bakery.\n\nWould you be open to a quick 15-minute chat this week?\n\nBest,\nFSudoLab Team",
-    scheduledBatch: "1:00 PM Batch",
-    status: "Approved / Queued",
-    checkedBy: "Maria Santos",
-  },
-  {
-    id: "q-2",
-    recipient: "Carlos Bautista",
-    email: "carlos@bautistabuilders.ph",
-    company: "Bautista Builders",
-    subject: "Project Portfolio Website for Bautista Builders",
-    body: "Hi Carlos,\n\nWe would love to help Bautista Builders present projects and inquiries in a clean, easy-to-use website.\n\nWould you like to see a quick sample?\n\nBest,\nFSudoLab Team",
-    scheduledBatch: "1:00 PM Batch",
-    status: "Approved / Queued",
-  },
-  {
-    id: "q-3",
-    recipient: "Liza Navarro",
-    email: "liza@navarrotrading.ph",
-    company: "Navarro Trading",
-    subject: "Custom Inventory Tool for Navarro Trading",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Sent",
-  },
-  {
-    id: "q-4",
-    recipient: "Rafael Villanueva",
-    email: "rafael@old-domain-test.ph",
-    company: "Villanueva Print",
-    subject: "Website & Print Quote Tool for Villanueva Print",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Failed",
-    checkedBy: "Juan dela Cruz",
-  },
-  {
-    id: "q-5",
-    recipient: "Dina Evangelista",
-    email: "dina@maloloscatering.ph",
-    company: "Malolos Catering Co.",
-    subject: "Event Booking Website for Malolos Catering Co.",
-    body: "Hi Dina,\n\nWe can help Malolos Catering Co. accept event inquiries and bookings through a fast, mobile-friendly website.\n\nWould you be open to a short walkthrough?\n\nBest,\nFSudoLab Team",
-    scheduledBatch: "4:00 PM Batch",
-    status: "Approved / Queued",
-    checkedBy: "Ana Reyes",
-  },
-  {
-    id: "q-6",
-    recipient: "Mateo Pangilinan",
-    email: "mateo@bocauesteel.ph",
-    company: "Bocaue Steel Supply",
-    subject: "Quote Request Portal for Bocaue Steel Supply",
-    body: "Hi Mateo,\n\nWe can build a simple quote request portal for Bocaue Steel Supply so customers can send project details more easily.\n\nLet us know if you would like to explore the idea.\n\nBest,\nFSudoLab Team",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Sent",
-  },
-  {
-    id: "q-7",
-    recipient: "Grace Soriano",
-    email: "grace@pulilanpharmacy.ph",
-    company: "Pulilan Care Pharmacy",
-    subject: "Online Refill & Pickup Page for Pulilan Care",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Sent",
-    checkedBy: "Ana Reyes",
-  },
-  {
-    id: "q-8",
-    recipient: "Noel Castro",
-    email: "noel@calumpitwoodworks.ph",
-    company: "Calumpit Woodworks",
-    subject: "Custom Furniture Catalog for Calumpit Woodworks",
-    scheduledBatch: "4:00 PM Batch",
-    status: "Approved / Queued",
-  },
-  {
-    id: "q-9",
-    recipient: "Hannah Pascual",
-    email: "hannah@sjdmfitness.ph",
-    company: "SJDM Fitness Hub",
-    subject: "Member Check-In & Class Schedule App",
-    scheduledBatch: "1:00 PM Batch",
-    status: "Sent",
-  },
-  {
-    id: "q-10",
-    recipient: "Victor Dizon",
-    email: "victor@bounced-example.ph",
-    company: "Dizon Auto Repair",
-    subject: "Service Booking Page for Dizon Auto Repair",
-    scheduledBatch: "9:00 AM Batch",
-    status: "Failed",
-    checkedBy: "Maria Santos",
-  },
-];
-
 
 // ─── System Admin Workspace Types ─────────────────────────────────────────────
 

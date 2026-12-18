@@ -1,15 +1,16 @@
 # AIMail
 
-AIMail is an internal web app for company email outreach. A saved AI Campaign writes the drafts. An employee checks them before anything is sent. Approved drafts wait in the queue, and the system sends them to the email addresses on the contact list when the saved time and schedule match.
+AIMail is an internal web app for company email outreach. Saved campaign settings guide Lead Discovery when it prepares drafts. Employees review each draft before it enters the send queue.
 
 ## How it works
 
-1. **Save an AI Campaign.** In Campaign & AI Setup, save the campaign goal, tone, instructions, contact list, and daily sending times. Saving automatically generates email drafts for the people on that list.
-2. **Pending Check.** Every new draft lands in Pending Check. An employee reads it, edits it if needed, and approves or removes it. Nothing is sent from this step.
-3. **Send Queue.** An approved draft moves into the Send Queue and waits for its scheduled batch.
-4. **Automatic send.** When the current time matches the saved schedule, the system sends the queued email to the Gmail or other email address on the contact list.
+1. **Configure Campaign & AI Setup.** Save the shared campaign goal, tone, instructions, and sending schedule. Personal presets can be loaded without applying them to the workspace until settings are saved.
+2. **Find businesses.** Use Lead Discovery to review search results and create individual drafts, or enable scheduled discovery to create the configured one-to-five drafts per day for review.
+3. **Pending Check.** Every new draft lands in Pending Check. An employee reads it, edits it if needed, and approves or removes it. Nothing is sent from this step.
+4. **Send Queue.** An approved draft moves into the Send Queue and waits for its scheduled batch.
+5. **Email delivery.** A mail provider is not connected yet. Send Queue actions are currently UI-only and do not deliver email.
 
-Employees can also send one queued email immediately, or move it back to Pending Check for another review.
+Queued drafts can be moved back to Pending Check for another review.
 
 ## Main screens
 
@@ -44,11 +45,26 @@ npm.cmd run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## Employee profile setup
+
+Run `supabase/profile-storage.sql` in the Supabase SQL Editor. It adds the optional, unique Employee ID field and creates a private profile-photo bucket with per-user access policies. Employee IDs can then be entered in **My Profile**; work email continues to come from the signed-in Supabase account. Profile photos support JPG, PNG, and WebP files up to 5 MB.
+
+## Draft links and attachments
+
+In Pending Check, employees can insert HTTPS links, use `[Name]`, `[Company]`, and `[Email]` merge fields, and print a draft. Formatting controls are grouped under **Aa**. Merge fields resolve to the draft recipient when saved or approved. Attachments are stored privately in Supabase Storage and support PDF, JPG, and PNG files up to 5 MB each and 10 MB per draft. These files remain part of the draft; they are not sent.
+
+Saved AI Campaign also supports a shared company website and one default company profile file. The website is given to AI as campaign context and added to new draft bodies; the uploaded profile is attached to each new draft. Existing drafts are not changed, and employees can add or remove attachments on individual drafts.
+
+Run `supabase/draft-attachments.sql` in the Supabase SQL Editor after `supabase/schema.sql`. It creates the attachment metadata table, private bucket, and access policies. Apply it to the active Supabase project before uploading; otherwise Storage will reject uploads with a row-level security error. The script is safe to rerun after policy updates.
+
+
 ## Lead Discovery API setup
 
 Set `EXA_API_KEY` and `GEMINI_API_KEY` in the server-side `.env` file. `GEMINI_MODEL` is optional and defaults to `gemini-3.5-flash-lite`. Restart the dev server after changing environment variables. Exa currently advertises $10 in monthly Starter credits with no payment method required; verify its [current pricing](https://exa.ai/pricing) before use.
 
-Lead Discovery uses up to 4,000 characters of Exa-indexed website text per result as its evidence. Gemini follows the campaign goal, tone, instructions, and optional Lead Discovery AI Rules, but does not receive or generate email addresses. The app only surfaces a small set of shared role inboxes (such as `info@`, `sales@`, or `contact@`) when Gemini classifies the result as the business's own site and the address domain matches the source. Indexed text and classification can be wrong, so employees must verify the address and source before using it.
+Lead Discovery uses up to 4,000 characters of Exa-indexed website text per result as Gemini's evidence. Full details include an AI business summary, products and services, website status, location, contact methods, and existing digital features such as online ordering. The original indexed text is available through **View full indexed page text**. Gemini follows the campaign goal, tone, instructions, and optional Lead Discovery AI Rules, but does not receive or generate email addresses. The app surfaces shared role inboxes and addresses found near contact details only when Gemini classifies the result as the business's own site. Employees can edit the recipient address in the draft preview; verify both the address and source before saving.
+
+Industry search defaults to Gemini choosing a sector from the search phrase, and also supports suggested categories and custom values. If an industry-focused search returns no usable pages, Lead Discovery retries once without the industry constraint and clearly labels the broadened results.
 
 ### Optional daily discovery
 
@@ -74,6 +90,8 @@ The daily job creates drafts for employee review only; it never sends email. It 
    The Vault list may be read-only; use the SQL Editor to update an existing entry with `vault.update_secret` or create a missing entry with `vault.create_secret`. Do not create a second entry with the same name, and never commit actual secret values to this repository.
 4. In the Supabase SQL Editor, run `supabase/lead-discovery-scheduler.sql` once. It installs the scheduler extensions, applies the Lead Discovery tables/functions, refreshes the named Cron job to the current definition, and displays its status. It also recovers runs left processing for over 10 minutes and releases their reserved daily quota. While automatic discovery is disabled, the job makes no HTTP requests. No separate extension, `cron.schedule`, or verification SQL is needed.
 
-5. In **Campaign & AI Setup**, turn on **Automatically discover leads each day**, choose a location and industry, then save the campaign settings. The scheduler divides the five-draft daily cap across the configured sending times. It skips already-seen inboxes and blocked contacts. Disable the option to pause future searches.
+5. In **Campaign & AI Setup**, turn on **Automatically discover leads each day**, choose a location and industry, set the daily draft limit from 1 to 5, then save the campaign settings. The scheduler divides that limit across the configured sending times. It skips already-seen inboxes and blocked contacts. Disable the option to pause future searches.
 
-The cron route requires `CRON_SECRET`, `APP_BASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the Exa/Gemini API keys. Deploy the current API routes to Vercel before enabling automatic discovery.
+6. Run `supabase/campaign-setup-features.sql` in the SQL Editor. This adds personal campaign presets and a per-user remembered contact list. The campaign settings themselves remain shared by the workspace.
+
+The cron route requires `CRON_SECRET`, `APP_BASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the Exa/Gemini API keys. Deploy the current API routes to Vercel before enabling automatic discovery. The campaign preview uses one Gemini request with generic placeholders and does not save or send the result.

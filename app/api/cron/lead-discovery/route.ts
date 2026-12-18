@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import type { AISettings } from "@/components/dashboard/types";
-import { isSharedBusinessEmail } from "@/lib/lead-discovery";
+import {
+  AUTO_DISCOVERY_INDUSTRY,
+  isSharedBusinessEmail,
+} from "@/lib/lead-discovery";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 
 interface DiscoveryLead {
@@ -54,6 +57,7 @@ function getCampaignSettings(value: AISettings) {
     goal: value.goal,
     tone: value.tone,
     instructions: value.instructions,
+    companyWebsite: value.companyWebsite ?? "",
     leadDiscoveryRules: value.leadDiscoveryRules,
   };
 }
@@ -77,7 +81,7 @@ async function generateSearchKeyword(
             text: [
               "Produce one concise web-search query for Exa to discover real businesses that could plausibly benefit from a website, booking, ecommerce, or digital workflow system.",
               `Search location: ${config.search_location}.`,
-              `Industry preference: ${config.search_industry}.`,
+              `Industry preference: ${config.search_industry === AUTO_DISCOVERY_INDUSTRY ? "Infer the industry from the search intent; do not constrain it to a fixed sector." : config.search_industry === "All industries" ? "No specific industry; search broadly." : config.search_industry}.`,
               `Campaign goal: ${config.ai_settings.goal}.`,
               `Optional Lead Discovery AI Rules: ${config.ai_settings.leadDiscoveryRules || "None"}.`,
               "Use conservative, evidence-seeking wording. Do not assume a business has a problem. Return only the query, with no quotes or explanation.",

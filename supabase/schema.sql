@@ -15,6 +15,7 @@ create table if not exists public.profiles (
   phone text not null default '',
   title text not null default '',
   department text not null default '',
+  employee_id text,
   photo_url text,
   role text not null default 'Employee'
     check (role in ('Employee', 'Owner', 'System Admin')),
@@ -25,6 +26,10 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+create unique index if not exists profiles_employee_id_unique_idx
+  on public.profiles (lower(employee_id))
+  where employee_id is not null and length(trim(employee_id)) > 0;
 
 -- ─── Workspace (company sender + employee preferences) ──────────────────────
 
@@ -156,6 +161,7 @@ create table if not exists public.drafts (
   category text,
   subject text not null default '',
   body text not null default '',
+  body_html text not null default '',
   status text not null default 'Pending Check'
     check (status in ('Pending Check', 'Approved', 'Removed')),
   created_at timestamptz not null default now(),
@@ -164,6 +170,60 @@ create table if not exists public.drafts (
 
 create index if not exists drafts_campaign_id_idx on public.drafts (campaign_id);
 create index if not exists drafts_status_idx on public.drafts (status);
+
+create table if not exists public.draft_attachments (
+  id uuid primary key default gen_random_uuid(),
+  draft_id uuid not null references public.drafts (id) on delete cascade,
+  file_name text not null check (length(file_name) between 1 and 120),
+  content_type text not null check (content_type in ('application/pdf', 'image/jpeg', 'image/png')),
+  file_size integer not null check (file_size between 1 and 5242880),
+  storage_path text not null,
+  source_type text not null default 'draft' check (source_type in ('draft', 'campaign_default')),
+  uploaded_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists draft_attachments_draft_id_idx on public.draft_attachments (draft_id);
+create index if not exists draft_attachments_storage_path_idx on public.draft_attachments (storage_path);
+
+create table if not exists public.campaign_default_attachments (
+  id smallint primary key default 1 check (id = 1),
+  asset_id uuid not null default gen_random_uuid() unique,
+  file_name text not null check (length(file_name) between 1 and 120),
+  content_type text not null check (content_type in ('application/pdf', 'image/jpeg', 'image/png')),
+  file_size integer not null check (file_size between 1 and 5242880),
+  storage_path text not null unique,
+  uploaded_by uuid references auth.users (id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+create or replace function public.enforce_draft_attachment_limit()
+returns trigger language plpgsql set search_path = public, pg_temp as $$
+declare current_size bigint;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.draft_id::text, 0));
+  select coalesce(sum(file_size), 0) into current_size from public.draft_attachments where draft_id = new.draft_id;
+  if current_size + new.file_size > 10485760 then
+    raise exception 'Attachments for this draft cannot exceed 10 MB total.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists draft_attachments_size_limit on public.draft_attachments;
+create trigger draft_attachments_size_limit before insert on public.draft_attachments for each row execute function public.enforce_draft_attachment_limit();
+revoke all on function public.enforce_draft_attachment_limit() from public, anon, authenticated;
+
+create or replace function public.attach_campaign_profile_to_new_draft()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into public.draft_attachments (draft_id, file_name, content_type, file_size, storage_path, uploaded_by, source_type)
+  select new.id, profile.file_name, profile.content_type, profile.file_size, profile.storage_path, profile.uploaded_by, 'campaign_default'
+  from public.campaign_default_attachments profile where profile.id = 1;
+  return new;
+end;
+$$;
+drop trigger if exists drafts_attach_campaign_profile on public.drafts;
+create trigger drafts_attach_campaign_profile after insert on public.drafts for each row execute function public.attach_campaign_profile_to_new_draft();
+revoke all on function public.attach_campaign_profile_to_new_draft() from public, anon, authenticated;
 
 create table if not exists public.saved_emails (
   id uuid primary key default gen_random_uuid(),
@@ -378,6 +438,8 @@ alter table public.contacts enable row level security;
 alter table public.filtered_contacts enable row level security;
 alter table public.campaigns enable row level security;
 alter table public.drafts enable row level security;
+alter table public.draft_attachments enable row level security;
+alter table public.campaign_default_attachments enable row level security;
 alter table public.saved_emails enable row level security;
 alter table public.queue_items enable row level security;
 alter table public.blocked_contacts enable row level security;
@@ -439,6 +501,16 @@ create policy "drafts_authenticated"
 on public.drafts for all to authenticated
 using (true) with check (true);
 
+drop policy if exists "draft_attachments_authenticated" on public.draft_attachments;
+create policy "draft_attachments_authenticated" on public.draft_attachments for all to authenticated
+using (exists (select 1 from public.drafts d where d.id = draft_id))
+with check (exists (select 1 from public.drafts d where d.id = draft_id));
+grant select, insert, delete on public.draft_attachments to authenticated;
+
+drop policy if exists "campaign_default_attachments_authenticated" on public.campaign_default_attachments;
+create policy "campaign_default_attachments_authenticated" on public.campaign_default_attachments for all to authenticated
+using (true) with check (true);
+grant select, insert, update, delete on public.campaign_default_attachments to authenticated;
 drop policy if exists "saved_emails_authenticated" on public.saved_emails;
 create policy "saved_emails_authenticated"
 on public.saved_emails for all to authenticated

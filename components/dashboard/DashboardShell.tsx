@@ -23,9 +23,9 @@ import {
   Settings2,
   Send,
   Sun,
-  UserCircle2,
   Users,
   UserX,
+  X,
 } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
 import type { AdminTab, DashboardTab, OwnerTab } from "./types";
@@ -51,6 +51,130 @@ function DashboardBrand({ compact = false }: { compact?: boolean }) {
       <span className="bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] bg-clip-text text-transparent">Mail</span>
       <span className="h-1.5 w-1.5 rounded-full bg-[#9D2BFF]" />
     </span>
+  );
+}
+
+interface MobileMoreItem {
+  id: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  active: boolean;
+  badge?: number;
+  onSelect: () => void;
+}
+
+function MobileMoreMenu({
+  id,
+  items,
+  isDarkTheme,
+  onToggleTheme,
+  onClose,
+  onSignOut,
+}: {
+  id: string;
+  items: MobileMoreItem[];
+  isDarkTheme: boolean;
+  onToggleTheme: () => void;
+  onClose: () => void;
+  onSignOut?: () => void;
+}) {
+  const surfaceClass = isDarkTheme
+    ? "border-[#3A2D4D] bg-[#21182D] text-white"
+    : "border-slate-200 bg-white text-[#14092A]";
+  const tileClass = isDarkTheme
+    ? "bg-[#2D2239] text-slate-100 hover:bg-[#382A49]"
+    : "bg-[#EEF4FA] text-[#14092A] hover:bg-[#E3EDF7]";
+  const activeTileClass = isDarkTheme
+    ? "bg-purple-900/50 text-purple-200"
+    : "bg-purple-100 text-[#6D28D9]";
+  const iconClass = isDarkTheme ? "text-purple-300" : "text-[#6D28D9]";
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Close More menu"
+        onClick={onClose}
+        className="fixed inset-0 z-40 bg-slate-950/30 lg:hidden"
+      />
+      <section
+        id={id}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        className={`fixed inset-x-3 bottom-[4.75rem] z-50 max-h-[70vh] overflow-y-auto rounded-3xl border p-4 shadow-[0_16px_44px_rgba(20,9,42,0.24)] lg:hidden ${surfaceClass}`}
+      >
+        <div aria-hidden="true" className={`mx-auto mb-3 h-1 w-10 rounded-full ${isDarkTheme ? "bg-slate-600" : "bg-slate-200"}`} />
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id={`${id}-title`} className="text-sm font-bold">More</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close More menu"
+            className={`rounded-full p-1.5 transition-colors ${isDarkTheme ? "text-slate-300 hover:bg-white/10" : "text-slate-500 hover:bg-slate-100"}`}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {items.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onSelect}
+                aria-current={item.active ? "page" : undefined}
+                className={`relative flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl p-2 text-center text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
+                  item.active ? activeTileClass : tileClass
+                }`}
+              >
+                <Icon className={`h-4 w-4 ${iconClass}`} />
+                <span>{item.label}</span>
+                {!!item.badge && (
+                  <span className="absolute right-2 top-1.5 min-w-4 rounded-full bg-[#9D2BFF] px-1 text-[9px] leading-4 text-white">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className={`mt-3 overflow-hidden rounded-2xl ${isDarkTheme ? "bg-[#2D2239]" : "bg-[#F1F6FB]"}`}>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-pressed={isDarkTheme}
+            className={`flex min-h-11 w-full items-center justify-between px-3.5 text-left text-xs font-medium transition-colors ${
+              isDarkTheme ? "text-slate-100 hover:bg-white/5" : "text-[#334155] hover:bg-slate-100"
+            }`}
+          >
+            <span>Dark mode</span>
+            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+              isDarkTheme ? "bg-purple-100 text-[#6D28D9]" : "bg-white text-[#64748B]"
+            }`}>
+              {isDarkTheme ? "On" : "Off"}
+            </span>
+          </button>
+          <div className={`mx-3.5 border-t ${isDarkTheme ? "border-white/10" : "border-slate-200"}`} />
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onSignOut?.();
+            }}
+            className={`flex min-h-11 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-red-600 transition-colors ${
+              isDarkTheme ? "hover:bg-red-950/30" : "hover:bg-red-50/70"
+            }`}
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </button>
+        </div>
+      </section>
+    </>
   );
 }
 
@@ -261,7 +385,7 @@ export function DashboardShell({
             </Link>
           </div>
           <div className="flex items-center gap-2">
-            <NotificationBell role="employee" />
+            <NotificationBell />
             <button
               type="button"
               onClick={() => handleSelectTab("profile")}
@@ -300,7 +424,7 @@ export function DashboardShell({
             >
               {isDarkTheme ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <NotificationBell role="employee" />
+            <NotificationBell />
           </div>
         </div>
 
@@ -309,45 +433,20 @@ export function DashboardShell({
           {children}
         </main>
         {moreMenuOpen && (
-          <>
-            <button
-              type="button"
-              aria-label="Close More menu"
-              onClick={() => setMoreMenuOpen(false)}
-              className="fixed inset-0 z-40 bg-slate-950/20 lg:hidden"
-            />
-            <section
-              id="employee-more-menu"
-              aria-label="More navigation"
-              className="fixed inset-x-3 bottom-[4.75rem] z-50 max-h-[70vh] overflow-y-auto rounded-2xl border border-purple-100 bg-white p-2 shadow-[0_16px_44px_rgba(20,9,42,0.2)] lg:hidden"
-            >
-              <button type="button" onClick={() => handleSelectTab("library")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <BookmarkCheck className="h-4 w-4 text-[#6D28D9]" />Saved Library
-              </button>
-              <button type="button" onClick={() => handleSelectTab("leads")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <Search className="h-4 w-4 text-[#6D28D9]" />Lead Discovery
-              </button>
-              <button type="button" onClick={() => handleSelectTab("logs")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <History className="h-4 w-4 text-[#6D28D9]" />Activity Logs
-              </button>
-              <button type="button" onClick={() => handleSelectTab("reports")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <BarChart3 className="h-4 w-4 text-[#6D28D9]" />Reports
-              </button>
-              <button type="button" onClick={() => handleSelectTab("settings")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <Settings2 className="h-4 w-4 text-[#6D28D9]" />Settings
-              </button>
-              <button type="button" onClick={() => handleSelectTab("profile")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <UserCircle2 className="h-4 w-4 text-[#6D28D9]" />My Profile
-              </button>
-              <button type="button" onClick={toggleTheme} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                {isDarkTheme ? <Sun className="h-4 w-4 text-[#6D28D9]" /> : <Moon className="h-4 w-4 text-[#6D28D9]" />}
-                Switch to {isDarkTheme ? "light" : "dark"} mode
-              </button>
-              <Link href="/login" onClick={(event) => { event.preventDefault(); setMoreMenuOpen(false); onSignOut?.(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
-                <LogOut className="h-4 w-4" />Sign Out
-              </Link>
-            </section>
-          </>
+          <MobileMoreMenu
+            id="employee-more-menu"
+            items={[
+              { id: "library", label: "Saved Library", icon: BookmarkCheck, active: activeTab === "library", onSelect: () => handleSelectTab("library") },
+              { id: "queue", label: "Queue", icon: Send, active: activeTab === "queue", badge: queuedCount, onSelect: () => handleSelectTab("queue") },
+              { id: "logs", label: "Activity Logs", icon: History, active: activeTab === "logs", onSelect: () => handleSelectTab("logs") },
+              { id: "reports", label: "Reports", icon: BarChart3, active: activeTab === "reports", onSelect: () => handleSelectTab("reports") },
+              { id: "settings", label: "Settings", icon: Settings2, active: activeTab === "settings", onSelect: () => handleSelectTab("settings") },
+            ]}
+            isDarkTheme={isDarkTheme}
+            onToggleTheme={toggleTheme}
+            onClose={() => setMoreMenuOpen(false)}
+            onSignOut={onSignOut}
+          />
         )}
         <nav
           className="fixed inset-x-0 bottom-0 z-[60] grid grid-cols-5 border-t border-purple-100 bg-white/95 px-1.5 py-2 shadow-[0_-8px_24px_rgba(20,9,42,0.10)] backdrop-blur lg:hidden"
@@ -356,16 +455,17 @@ export function DashboardShell({
           {[
             { id: "dashboard" as DashboardTab, label: "Home", icon: LayoutDashboard },
             { id: "setup" as DashboardTab, label: "Setup", icon: SlidersHorizontal },
+            { id: "leads" as DashboardTab, label: "Leads", icon: Search },
             { id: "pending" as DashboardTab, label: "Pending", icon: CheckSquare },
-            { id: "queue" as DashboardTab, label: "Queue", icon: Send },
           ].map((item) => {
             const Icon = item.icon;
-            const badge = item.id === "pending" ? pendingCount : item.id === "queue" ? queuedCount : 0;
+            const badge = item.id === "pending" ? pendingCount : 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleSelectTab(item.id)}
+                aria-label={item.id === "leads" ? "Lead Discovery" : undefined}
                 className={`relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${activeTab === item.id ? "text-[#6D28D9]" : "text-[#64748B]"}`}
               >
                 <Icon className="h-4 w-4" />
@@ -379,7 +479,7 @@ export function DashboardShell({
             onClick={() => setMoreMenuOpen((open) => !open)}
             aria-expanded={moreMenuOpen}
             aria-controls="employee-more-menu"
-            className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "library" || activeTab === "leads" || activeTab === "logs" || activeTab === "reports" || activeTab === "settings" || activeTab === "profile" ? "text-[#6D28D9]" : "text-[#64748B]"}`}
+            className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "library" || activeTab === "queue" || activeTab === "logs" || activeTab === "reports" || activeTab === "settings" ? "text-[#6D28D9]" : "text-[#64748B]"}`} 
           >
             <Ellipsis className="h-4 w-4" />
             More
@@ -638,7 +738,7 @@ export function OwnerDashboardShell({
             </Link>
           </div>
           <div className="flex items-center gap-2">
-            <NotificationBell role="owner" />
+            <NotificationBell />
             <button type="button" onClick={() => handleSelectTab("profile")} aria-label="Open My Profile" className="h-8 w-8 overflow-hidden rounded-full ring-2 ring-purple-100">{profilePhoto ? <img src={profilePhoto} alt="Owner profile" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#5B18E6] to-[#9D2BFF] text-[10px] font-bold text-white">{profileName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>}</button>
           </div>
         </header>
@@ -657,7 +757,7 @@ export function OwnerDashboardShell({
             <button type="button" onClick={toggleTheme} aria-label={`Switch to ${isDarkTheme ? "light" : "dark"} mode`} title={`Switch to ${isDarkTheme ? "light" : "dark"} mode`} className="flex h-10 w-10 items-center justify-center rounded-xl border border-purple-100 bg-white text-[#6D28D9] transition hover:bg-purple-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500">
               {isDarkTheme ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <NotificationBell role="owner" />
+            <NotificationBell />
           </div>
         </div>
 
@@ -666,34 +766,22 @@ export function OwnerDashboardShell({
           {children}
         </main>
         {moreMenuOpen && (
-          <>
-            <button type="button" aria-label="Close More menu" onClick={() => setMoreMenuOpen(false)} className="fixed inset-0 z-40 bg-slate-950/20 lg:hidden" />
-            <section id="owner-more-menu" aria-label="More navigation" className="fixed inset-x-3 bottom-[4.75rem] z-50 rounded-2xl border border-purple-100 bg-white p-2 shadow-[0_16px_44px_rgba(20,9,42,0.2)] lg:hidden">
-              <button type="button" onClick={() => handleSelectTab("team")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <Users className="h-4 w-4 text-[#6D28D9]" />Team & Invites
-              </button>
-              <button type="button" onClick={() => handleSelectTab("sendQueue")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <Send className="h-4 w-4 text-[#6D28D9]" />Send Queue
-              </button>
-              <button type="button" onClick={() => handleSelectTab("profile")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <UserCircle2 className="h-4 w-4 text-[#6D28D9]" />My Profile
-              </button>
-              <button type="button" onClick={() => handleSelectTab("settings")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <Settings2 className="h-4 w-4 text-[#6D28D9]" />Settings
-              </button>
-              <button type="button" onClick={toggleTheme} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                {isDarkTheme ? <Sun className="h-4 w-4 text-[#6D28D9]" /> : <Moon className="h-4 w-4 text-[#6D28D9]" />}
-                Switch to {isDarkTheme ? "light" : "dark"} mode
-              </button>
-              <Link href="/login" onClick={(event) => { event.preventDefault(); setMoreMenuOpen(false); onSignOut?.(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
-                <LogOut className="h-4 w-4" />Sign Out
-              </Link>
-            </section>
-          </>
+          <MobileMoreMenu
+            id="owner-more-menu"
+            items={[
+              { id: "team", label: "Team & Invites", icon: Users, active: activeTab === "team", onSelect: () => handleSelectTab("team") },
+              { id: "sendQueue", label: "Send Queue", icon: Send, active: activeTab === "sendQueue", onSelect: () => handleSelectTab("sendQueue") },
+              { id: "settings", label: "Settings", icon: Settings2, active: activeTab === "settings", onSelect: () => handleSelectTab("settings") },
+            ]}
+            isDarkTheme={isDarkTheme}
+            onToggleTheme={toggleTheme}
+            onClose={() => setMoreMenuOpen(false)}
+            onSignOut={onSignOut}
+          />
         )}
         <nav className="fixed inset-x-0 bottom-0 z-[60] grid grid-cols-5 border-t border-purple-100 bg-white/95 px-1.5 py-2 shadow-[0_-8px_24px_rgba(20,9,42,0.10)] backdrop-blur lg:hidden" aria-label="Owner quick navigation">
           {[{ id: "overview" as OwnerTab, label: "Overview", icon: LayoutDashboard }, { id: "campaigns" as OwnerTab, label: "Campaigns", icon: Layers }, { id: "queue" as OwnerTab, label: "Activity", icon: ListChecks }, { id: "bounces" as OwnerTab, label: "Blocked", icon: UserX }].map((item) => { const Icon = item.icon; return <button key={item.id} type="button" onClick={() => handleSelectTab(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${activeTab === item.id ? "text-[#6D28D9]" : "text-[#64748B]"}`}><Icon className="h-4 w-4" />{item.label}</button>; })}
-          <button type="button" onClick={() => setMoreMenuOpen((open) => !open)} aria-expanded={moreMenuOpen} aria-controls="owner-more-menu" className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "team" || activeTab === "profile" || activeTab === "settings" || activeTab === "sendQueue" ? "text-[#6D28D9]" : "text-[#64748B]"}`}>
+          <button type="button" onClick={() => setMoreMenuOpen((open) => !open)} aria-expanded={moreMenuOpen} aria-controls="owner-more-menu" className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "team" || activeTab === "settings" || activeTab === "sendQueue" ? "text-[#6D28D9]" : "text-[#64748B]"}`}>
             <Ellipsis className="h-4 w-4" />More
           </button>
         </nav>
@@ -887,7 +975,7 @@ export function AdminDashboardShell({
             </Link>
           </div>
           <div className="flex items-center gap-2">
-            <NotificationBell role="admin" />
+            <NotificationBell />
             <button type="button" onClick={() => handleSelectTab("profile")} aria-label="Open My Profile" className="h-9 w-9 overflow-hidden rounded-full ring-2 ring-purple-100">
               {profilePhoto ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -911,7 +999,7 @@ export function AdminDashboardShell({
             <button type="button" onClick={toggleTheme} aria-label={`Switch to ${isDarkTheme ? "light" : "dark"} mode`} title={`Switch to ${isDarkTheme ? "light" : "dark"} mode`} className="flex h-10 w-10 items-center justify-center rounded-xl border border-purple-100 bg-white text-[#6D28D9] transition hover:bg-purple-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500">
               {isDarkTheme ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <NotificationBell role="admin" />
+            <NotificationBell />
           </div>
         </div>
 
@@ -920,30 +1008,18 @@ export function AdminDashboardShell({
           {children}
         </main>
         {moreMenuOpen && (
-          <>
-            <button type="button" aria-label="Close More menu" onClick={() => setMoreMenuOpen(false)} className="fixed inset-0 z-40 bg-slate-950/20 lg:hidden" />
-            <section id="admin-more-menu" aria-label="More navigation" className="fixed inset-x-3 bottom-[4.75rem] z-50 rounded-2xl border border-purple-100 bg-white p-2 shadow-[0_16px_44px_rgba(20,9,42,0.2)] lg:hidden">
-              <button type="button" onClick={() => handleSelectTab("api")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <KeyRound className="h-4 w-4 text-[#6D28D9]" />API Connections
-              </button>
-              <button type="button" onClick={() => handleSelectTab("auditLog")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <History className="h-4 w-4 text-[#6D28D9]" />Audit Log
-              </button>
-              <button type="button" onClick={() => handleSelectTab("settings")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <Settings2 className="h-4 w-4 text-[#6D28D9]" />Settings
-              </button>
-              <button type="button" onClick={() => handleSelectTab("profile")} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                <UserCircle2 className="h-4 w-4 text-[#6D28D9]" />My Profile
-              </button>
-              <button type="button" onClick={toggleTheme} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#14092A] hover:bg-purple-50">
-                {isDarkTheme ? <Sun className="h-4 w-4 text-[#6D28D9]" /> : <Moon className="h-4 w-4 text-[#6D28D9]" />}
-                Switch to {isDarkTheme ? "light" : "dark"} mode
-              </button>
-              <Link href="/login" onClick={(event) => { event.preventDefault(); setMoreMenuOpen(false); onSignOut?.(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#475569] hover:bg-purple-50 hover:text-[#14092A]">
-                <LogOut className="h-4 w-4" />Sign Out
-              </Link>
-            </section>
-          </>
+          <MobileMoreMenu
+            id="admin-more-menu"
+            items={[
+              { id: "api", label: "API Connections", icon: KeyRound, active: activeTab === "api", onSelect: () => handleSelectTab("api") },
+              { id: "auditLog", label: "Audit Log", icon: History, active: activeTab === "auditLog", onSelect: () => handleSelectTab("auditLog") },
+              { id: "settings", label: "Settings", icon: Settings2, active: activeTab === "settings", onSelect: () => handleSelectTab("settings") },
+            ]}
+            isDarkTheme={isDarkTheme}
+            onToggleTheme={toggleTheme}
+            onClose={() => setMoreMenuOpen(false)}
+            onSignOut={onSignOut}
+          />
         )}
         <nav className="fixed inset-x-0 bottom-0 z-[60] grid grid-cols-5 border-t border-purple-100 bg-white/95 px-1.5 py-2 shadow-[0_-8px_24px_rgba(20,9,42,0.10)] backdrop-blur lg:hidden" aria-label="Admin quick navigation">
           {[
@@ -960,7 +1036,7 @@ export function AdminDashboardShell({
               </button>
             );
           })}
-          <button type="button" onClick={() => setMoreMenuOpen((open) => !open)} aria-expanded={moreMenuOpen} aria-controls="admin-more-menu" className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "api" || activeTab === "auditLog" || activeTab === "settings" || activeTab === "profile" ? "text-[#6D28D9]" : "text-[#64748B]"}`}>
+          <button type="button" onClick={() => setMoreMenuOpen((open) => !open)} aria-expanded={moreMenuOpen} aria-controls="admin-more-menu" className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "api" || activeTab === "auditLog" || activeTab === "settings" ? "text-[#6D28D9]" : "text-[#64748B]"}`}>
             <Ellipsis className="h-4 w-4" />
             More
           </button>

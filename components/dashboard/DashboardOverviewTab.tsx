@@ -24,37 +24,13 @@ interface DashboardOverviewTabProps {
   onTabChange: (tab: DashboardTab) => void;
   onApproveDraft: (id: string) => void;
   onUpdateDraft: (id: string, updates: Partial<DraftItem>) => void;
+  onAutosaveDraft: (
+    id: string,
+    updates: Pick<DraftItem, "subject" | "body" | "bodyHtml">,
+  ) => Promise<void>;
   onRejectDraft: (id: string) => void;
   onSaveToLibrary: (draft: DraftItem) => void;
 }
-
-const RECENT_ACTIVITY = [
-  {
-    dotColor: "bg-[#6D28D9]",
-    text: "AI created 3 new drafts from FSudoLab_Leads.csv",
-    time: "5 mins ago",
-  },
-  {
-    dotColor: "bg-emerald-500",
-    text: "You approved 2 drafts for the 1:00 PM batch",
-    time: "35 mins ago",
-  },
-  {
-    dotColor: "bg-[#9333EA]",
-    text: "10 emails sent in the 9:00 AM batch",
-    time: "2 hours ago",
-  },
-  {
-    dotColor: "bg-amber-500",
-    text: "Saved 'Custom Website & System Intro' to library",
-    time: "Yesterday",
-  },
-  {
-    dotColor: "bg-slate-400",
-    text: "5 duplicate or unsubscribed contacts filtered out",
-    time: "Yesterday",
-  },
-];
 
 export function DashboardOverviewTab({
   pendingCount,
@@ -65,6 +41,7 @@ export function DashboardOverviewTab({
   onTabChange,
   onApproveDraft,
   onUpdateDraft,
+  onAutosaveDraft,
   onRejectDraft,
   onSaveToLibrary,
 }: DashboardOverviewTabProps) {
@@ -402,22 +379,8 @@ export function DashboardOverviewTab({
                 Recent Workspace Activity
               </h3>
 
-              <div className="mt-4 space-y-4">
-                {RECENT_ACTIVITY.map((item, idx) => (
-                  <div key={idx} className="flex items-start gap-3">
-                    <span
-                      className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${item.dotColor}`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs leading-relaxed text-[#14092A]">
-                        {item.text}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[#475569]">
-                        {item.time}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+              <div className="mt-4 rounded-xl border border-dashed border-purple-200 bg-[#FAF8FF] px-4 py-8 text-center text-xs text-[#64748B]">
+                No recent workspace activity.
               </div>
             </div>
 
@@ -440,6 +403,7 @@ export function DashboardOverviewTab({
         <EditDraftModal
           draft={editingDraft}
           savedEmails={savedEmails}
+          onAutosave={(updates) => onAutosaveDraft(editingDraft.id, updates)}
           onSaveAndClose={(updates) => {
             onUpdateDraft(editingDraft.id, updates);
             setEditingDraft(null);

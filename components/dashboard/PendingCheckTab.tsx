@@ -9,9 +9,15 @@ import type { DraftCategory, DraftItem, SavedEmailItem } from "./types";
 
 interface PendingCheckTabProps {
   drafts: DraftItem[];
+  attachmentsAvailable: boolean;
+  richTextAvailable: boolean;
   savedEmails: SavedEmailItem[];
   onUpdateDraft: (id: string, updates: Partial<DraftItem>) => void;
-  onApproveDraft: (id: string) => void;
+  onAutosaveDraft: (
+    id: string,
+    updates: Pick<DraftItem, "subject" | "body" | "bodyHtml">,
+  ) => Promise<void>;
+  onApproveDraft: (id: string, updates?: Partial<DraftItem>) => void;
   onRejectDraft: (id: string) => void;
   onApproveDrafts: (ids: string[]) => void;
   onRejectDrafts: (ids: string[]) => void;
@@ -34,8 +40,11 @@ const SHOW_OPTIONS: OwnerSelectOption<number>[] = [5, 10, 20].map((count) => ({
 
 export function PendingCheckTab({
   drafts,
+  attachmentsAvailable,
+  richTextAvailable,
   savedEmails,
   onUpdateDraft,
+  onAutosaveDraft,
   onApproveDraft,
   onRejectDraft,
   onApproveDrafts,
@@ -131,6 +140,12 @@ export function PendingCheckTab({
           </span>
         </div>
       </div>
+
+      {!attachmentsAvailable && (
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
+          Drafts still work, but attachment storage is not set up or currently reachable. Run <code>supabase/draft-attachments.sql</code> in Supabase, then reload to use attachments.
+        </div>
+      )}
 
       {/* Top Toolbar: Search, Category Filter, Select All & Show Selector */}
       <div className="space-y-3 rounded-2xl border border-purple-100/80 bg-white p-4 shadow-sm">
@@ -348,7 +363,13 @@ export function PendingCheckTab({
       {activeDraft && (
         <EditDraftModal
           draft={activeDraft}
+          attachmentsAvailable={attachmentsAvailable}
+          richTextAvailable={richTextAvailable}
           savedEmails={savedEmails}
+          onAutosave={(updates) => onAutosaveDraft(activeDraft.id, {
+            ...updates,
+            bodyHtml: richTextAvailable ? updates.bodyHtml : undefined,
+          })}
           onSaveAndClose={(updates) => {
             onUpdateDraft(activeDraft.id, updates);
             setActiveDraftId(null);
@@ -359,7 +380,7 @@ export function PendingCheckTab({
           }}
           onSaveAndApprove={(updates) => {
             onUpdateDraft(activeDraft.id, updates);
-            onApproveDraft(activeDraft.id);
+            onApproveDraft(activeDraft.id, updates);
             setActiveDraftId(null);
           }}
           onReject={() => {
