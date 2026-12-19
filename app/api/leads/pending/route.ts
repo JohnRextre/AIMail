@@ -113,7 +113,7 @@ export async function POST(request: Request) {
     name: { max: 160 },
     email: { max: 254 },
     company: { max: 160 },
-    context: { max: 2000 },
+    context: { max: 12000 },
     subject: { max: 200 },
     body: { max: 4000 },
   } as const;
@@ -137,16 +137,52 @@ export async function POST(request: Request) {
   if (body.category !== undefined && body.category !== null && !categories.includes(String(body.category))) {
     return NextResponse.json({ error: "Choose a valid draft category." }, { status: 400 });
   }
+  if (
+    body.bodyHtml !== undefined &&
+    (typeof body.bodyHtml !== "string" || body.bodyHtml.length > 20000)
+  ) {
+    return NextResponse.json({ error: "Draft formatting is too large to save." }, { status: 400 });
+  }
 
-  const { data, error } = await supabase
+  const draftToInsert = {
+    ...draft,
+    category: typeof body.category === "string" ? body.category : null,
+    status: "Pending Check",
+  };
+  const richTextResult = await supabase
     .from("drafts")
     .insert({
-      ...draft,
-      category: typeof body.category === "string" ? body.category : null,
-      status: "Pending Check",
+      ...draftToInsert,
+      body_html: typeof body.bodyHtml === "string" ? body.bodyHtml : "",
     })
-    .select("id, name, email, company, context, category, subject, body")
+    .select("id, name, email, company, context, category, subject, body, body_html")
     .single();
+
+  let richTextAvailable = true;
+  let data: {
+    id: string;
+    name: string;
+    email: string;
+    company: string;
+    context: string;
+    category: string | null;
+    subject: string;
+    body: string;
+    body_html?: string | null;
+  } | null = richTextResult.data;
+  let error: { code?: string } | null = richTextResult.error;
+  if (error && isMissingRichTextColumn(error)) {
+    richTextAvailable = false;
+    const legacyResult = await supabase
+      .from("drafts")
+      .insert(draftToInsert)
+      .select("id, name, email, company, context, category, subject, body")
+      .single();
+    data = legacyResult.data
+      ? { ...legacyResult.data, body_html: "" }
+      : null;
+    error = legacyResult.error;
+  }
 
   if (error?.code === "23505") {
     return NextResponse.json(
@@ -162,11 +198,12 @@ export async function POST(request: Request) {
     .from("draft_attachments")
     .select("id, file_name, content_type, file_size, storage_path, source_type, created_at")
     .eq("draft_id", data.id);
+  const { body_html: bodyHtml, ...savedDraft } = data;
 
   return NextResponse.json({
     draft: {
-      ...data,
-      bodyHtml: "",
+      ...savedDraft,
+      bodyHtml: bodyHtml ?? "",
       attachments: (attachmentRows ?? []).map((attachment) => ({
         id: attachment.id,
         fileName: attachment.file_name,
@@ -178,6 +215,7 @@ export async function POST(request: Request) {
       })),
     },
     attachmentsAvailable: !attachmentError,
+    richTextAvailable,
   }, { status: 201 });
 }
 
@@ -276,7 +314,7 @@ export async function PATCH(request: Request) {
       for (const storagePath of uniquePaths) {
         const [{ data: activeDefault, error: defaultError }, { data: otherReferences, error: referencesError }] =
           await Promise.all([
-            supabase.from("campaign_default_attachments").select("id").eq("storage_path", storagePath).maybeSingle(),
+            supabase.from("campaign_profile_attachments").select("id").eq("storage_path", storagePath).maybeSingle(),
             supabase.from("draft_attachments").select("id").eq("storage_path", storagePath),
           ]);
         if (defaultError || referencesError) {

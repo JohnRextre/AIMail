@@ -10,6 +10,7 @@ import {
   LoaderCircle,
   MapPin,
   Mail,
+  Phone,
   Search,
   ShieldCheck,
   Sparkles,
@@ -22,21 +23,32 @@ import {
   isSharedBusinessEmail,
   LEAD_DISCOVERY_INDUSTRIES,
 } from "@/lib/lead-discovery";
-import type { AISettings, DraftItem } from "./types";
+import {
+  LEAD_DISCOVERY_RESULT_MARKER,
+  type AISettings,
+  type DraftItem,
+  type LeadDiscoveryResultSnapshot,
+} from "./types";
 import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 
 interface LeadDiscoveryTabProps {
   campaignSettings: Pick<
     AISettings,
-    "goal" | "tone" | "instructions" | "companyWebsite" | "leadDiscoveryRules"
+    "goal" | "tone" | "instructions" | "companyWebsite" | "companyPortfolioWebsite" | "leadDiscoveryRules"
   >;
   onCreateDraft: (draft: Omit<DraftItem, "id">) => Promise<boolean>;
   onOpenCampaignSettings: () => void;
+  onRecordActivity: (action: string, detail: string) => Promise<void>;
 }
 
 interface LeadCapability {
   feature: string;
   evidence: string;
+}
+
+interface ContactSocialLink {
+  platform: string;
+  url: string;
 }
 
 interface DiscoveryLead {
@@ -55,9 +67,13 @@ interface DiscoveryLead {
   location: string | null;
   contactMethods: string[];
   observedCapabilities: LeadCapability[];
+  workflowEvidence: string;
   businessEmail: string;
   contactEmail: string | null;
   emailSource: string | null;
+  phoneNumbers: string[];
+  socialLinks: ContactSocialLink[];
+  contactInfoSource: string | null;
 }
 
 type SearchStatus = "idle" | "searching" | "complete" | "error";
@@ -137,6 +153,7 @@ function LeadDetailsModal({
     Boolean(lead.contactEmail) &&
     lead.businessEmail.trim().toLowerCase() === lead.contactEmail?.toLowerCase();
   const isSharedInbox = isSharedBusinessEmail(lead.businessEmail, lead.url);
+  const isEmailFromContactPage = Boolean(lead.emailSource && lead.emailSource !== lead.url);
   const isManualEmail =
     Boolean(lead.businessEmail.trim()) && !isDetectedContactEmail && !isSharedInbox;
   const location = lead.location || getLocationHighlight(sourceText);
@@ -266,9 +283,14 @@ function LeadDetailsModal({
               </div>
               <div className="rounded-xl border border-purple-100 bg-purple-50/60 p-3.5">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-[#4C1D95]">
-                  Evidence-based service fit
+                  Potential service opportunity
                 </p>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#14092A]">{lead.opportunity}</p>
+                {lead.workflowEvidence && (
+                  <p className="mt-2 border-l-2 border-purple-300 pl-2 text-xs leading-relaxed text-[#475569]">
+                    Source evidence: “{lead.workflowEvidence}”
+                  </p>
+                )}
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="rounded-xl border border-purple-100 bg-purple-50/60 p-3">
@@ -293,14 +315,62 @@ function LeadDetailsModal({
                     <Mail className="h-3.5 w-3.5" />
                     Contact
                   </p>
-                  <p className="mt-1 break-all text-sm font-semibold text-[#14092A]">
-                    {lead.businessEmail ||
-                      (lead.contactMethods.length
-                        ? lead.contactMethods.join(" · ")
-                        : hasContactSection
-                          ? "Contact section found; review the source page."
-                          : "No contact method found in indexed text.")}
-                  </p>
+                  <div className="mt-1.5 space-y-1.5 text-sm font-semibold text-[#14092A]">
+                    {lead.businessEmail && (
+                      <p className="flex items-start gap-1.5 break-all">
+                        <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                        <a href={`mailto:${lead.businessEmail}`} className="hover:text-[#5B18E6] hover:underline">
+                          {lead.businessEmail}
+                        </a>
+                      </p>
+                    )}
+                    {lead.phoneNumbers.map((phone) => (
+                      <p key={phone} className="flex items-start gap-1.5">
+                        <Phone className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                        <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="hover:text-[#5B18E6] hover:underline">
+                          {phone}
+                        </a>
+                      </p>
+                    ))}
+                    {lead.socialLinks.map((link) => (
+                      <p key={link.url} className="flex items-start gap-1.5 break-all">
+                        <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                        <a
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-[#5B18E6] hover:underline"
+                        >
+                          {link.platform}
+                        </a>
+                      </p>
+                    ))}
+                    {lead.contactMethods.map((method, index) => (
+                      <p key={`${method}-${index}`} className="text-xs font-medium text-[#475569]">
+                        {method}
+                      </p>
+                    ))}
+                    {!lead.businessEmail &&
+                      !lead.phoneNumbers.length &&
+                      !lead.socialLinks.length &&
+                      !lead.contactMethods.length && (
+                        <p className="text-xs font-medium text-[#64748B]">
+                          {hasContactSection
+                            ? "Contact section found; review the source page."
+                              : "No email, phone, or social link found in the checked website text."}
+                        </p>
+                      )}
+                    {lead.contactInfoSource && (
+                      <a
+                        href={lead.contactInfoSource}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block text-xs font-medium text-[#5B18E6] hover:underline"
+                      >
+                        View contact source
+                      </a>
+                    )}
+                  </div>
                 </div>
                 <div className="rounded-xl border border-purple-100 bg-purple-50/60 p-3">
                   <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[#4C1D95]">
@@ -366,9 +436,13 @@ function LeadDetailsModal({
                 <label htmlFor={`business-email-${lead.id}`} className="flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
                   <Mail className="h-3.5 w-3.5 text-[#4C1D95]" />
                   {isDetectedContactEmail
-                    ? "Contact email found in indexed result"
+                    ? isEmailFromContactPage
+                      ? "Contact email found on official contact page"
+                      : "Contact email found in indexed result"
                     : isSharedInbox
-                      ? "Shared inbox found in search result"
+                      ? isEmailFromContactPage
+                        ? "Shared inbox found on official contact page"
+                        : "Shared inbox found in indexed result"
                       : isManualEmail
                         ? "Manually entered recipient"
                         : lead.officialWebsite
@@ -389,9 +463,9 @@ function LeadDetailsModal({
                   {!lead.officialWebsite
                     ? "Gemini did not confirm this is the business's own website; email discovery is withheld."
                     : isDetectedContactEmail
-                      ? "Found near contact information in the indexed result; verify it on the official website before use."
+                      ? `Found near contact information on the official ${isEmailFromContactPage ? "contact page" : "indexed page"}; verify it before use.`
                       : lead.emailSource && isSharedInbox
-                        ? "Found in the indexed result; verify it on the official website before use."
+                        ? `Found on the official ${isEmailFromContactPage ? "contact page" : "indexed page"}; verify it before use.`
                         : isManualEmail
                           ? "Manually entered; confirm this is the intended recipient before saving."
                           : "Enter an address listed on the official website, or add one yourself."}
@@ -467,15 +541,18 @@ export function LeadDiscoveryTab({
   campaignSettings,
   onCreateDraft,
   onOpenCampaignSettings,
+  onRecordActivity,
 }: LeadDiscoveryTabProps) {
   const [keyword, setKeyword] = useState("");
   const [location, setLocation] = useState("");
   const [industry, setIndustry] = useState(AUTO_DISCOVERY_INDUSTRY);
   const [customIndustry, setCustomIndustry] = useState("");
   const [searchStatus, setSearchStatus] = useState<SearchStatus>("idle");
+  const [searchMode, setSearchMode] = useState<"manual" | "ai">("manual");
   const [leads, setLeads] = useState<DiscoveryLead[]>([]);
   const [searchError, setSearchError] = useState("");
   const [searchNotice, setSearchNotice] = useState("");
+  const [contactLookupWarning, setContactLookupWarning] = useState("");
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [savingLeadId, setSavingLeadId] = useState<string | null>(null);
   const [savedLeadIds, setSavedLeadIds] = useState<string[]>([]);
@@ -485,12 +562,12 @@ export function LeadDiscoveryTab({
     setSearchStatus("idle");
     setSearchError("");
     setSearchNotice("");
+    setContactLookupWarning("");
     setSelectedLeadId(null);
     setSavedLeadIds([]);
   };
 
-  const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const runSearch = async (letAiChoose: boolean) => {
     const selectedIndustry = industry === CUSTOM_INDUSTRY
       ? customIndustry.trim()
       : industry;
@@ -499,23 +576,67 @@ export function LeadDiscoveryTab({
     setSavedLeadIds([]);
     setSearchError("");
     setSearchNotice("");
+    setContactLookupWarning("");
     if (!selectedIndustry) {
       setSearchError("Enter a custom industry, or choose one of the suggested options.");
       setSearchStatus("error");
       return;
     }
+    if (!letAiChoose && !keyword.trim()) {
+      setSearchError("Enter a business type or opportunity, or let AI choose one for you.");
+      setSearchStatus("error");
+      return;
+    }
+    setSearchMode(letAiChoose ? "ai" : "manual");
     setSearchStatus("searching");
+    let searchActivityRecorded = false;
+    const recordSearchActivity = (
+      succeeded: boolean,
+      details: {
+        query?: string | null;
+        searchIndustry?: string | null;
+        resultCount?: number;
+        retryFrom?: string | null;
+      },
+      errorMessage?: string
+    ) => {
+      searchActivityRecorded = true;
+      const mode = letAiChoose ? "AI" : "manual";
+      const query = details.query || (letAiChoose ? "AI-selected opportunity" : keyword.trim());
+      const activityDetails = [
+        `Query: ${query}`,
+        `Industry: ${details.searchIndustry || selectedIndustry}`,
+        `Location: ${location.trim() || "Philippines (default)"}`,
+        succeeded
+          ? `${details.resultCount ?? 0} result${details.resultCount === 1 ? "" : "s"}`
+          : `Search failed${errorMessage ? `: ${errorMessage}` : ""}`,
+        details.retryFrom ? `Retried after "${details.retryFrom}"` : "",
+      ].filter(Boolean).join(" · ");
+      void onRecordActivity(
+        `Lead Discovery search${succeeded ? "" : " failed"} (${mode})`,
+        activityDetails
+      );
+    };
 
     try {
       const response = await fetch("/api/leads/discover", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keyword, location, industry: selectedIndustry, campaignSettings }),
+        body: JSON.stringify({
+          keyword: letAiChoose ? "" : keyword,
+          location,
+          industry: selectedIndustry,
+          campaignSettings,
+          letAiChoose,
+        }),
       });
       const data = (await response.json()) as {
         error?: string;
         industryFallback?: boolean;
         aiSelectedIndustry?: string | null;
+        aiGeneratedKeyword?: string | null;
+        aiRetryFromKeyword?: string | null;
+        contactLookupWarning?: string | null;
         leads?: Array<Omit<
           DiscoveryLead,
           | "businessEmail"
@@ -524,6 +645,10 @@ export function LeadDiscoveryTab({
           | "location"
           | "contactMethods"
           | "observedCapabilities"
+          | "workflowEvidence"
+          | "phoneNumbers"
+          | "socialLinks"
+          | "contactInfoSource"
           | "businessSummary"
           | "productsServices"
         > & {
@@ -533,6 +658,10 @@ export function LeadDiscoveryTab({
           location?: string | null;
           contactMethods?: string[] | null;
           observedCapabilities?: LeadCapability[] | null;
+          workflowEvidence?: string | null;
+          phoneNumbers?: string[] | null;
+          socialLinks?: ContactSocialLink[] | null;
+          contactInfoSource?: string | null;
           businessSummary?: string | null;
           productsServices?: string[] | null;
         }>;
@@ -541,6 +670,12 @@ export function LeadDiscoveryTab({
       if (!response.ok) {
         throw new Error(data.error || "Lead search failed. Please try again.");
       }
+      recordSearchActivity(true, {
+        query: data.aiGeneratedKeyword ?? keyword.trim(),
+        searchIndustry: data.aiSelectedIndustry ?? selectedIndustry,
+        resultCount: data.leads?.length ?? 0,
+        retryFrom: data.aiRetryFromKeyword,
+      });
 
       setLeads((data.leads ?? []).map((lead) => ({
         ...lead,
@@ -550,19 +685,42 @@ export function LeadDiscoveryTab({
         location: lead.location ?? null,
         contactMethods: lead.contactMethods ?? [],
         observedCapabilities: lead.observedCapabilities ?? [],
+        workflowEvidence: lead.workflowEvidence ?? "",
+        phoneNumbers: lead.phoneNumbers ?? [],
+        socialLinks: lead.socialLinks ?? [],
+        contactInfoSource: lead.contactInfoSource ?? null,
         businessSummary: lead.businessSummary ?? null,
         productsServices: lead.productsServices ?? [],
       })));
+      setContactLookupWarning(data.contactLookupWarning ?? "");
       const aiSelectedIndustry = data.aiSelectedIndustry ?? null;
+      const aiGeneratedKeyword = data.aiGeneratedKeyword ?? null;
+      const aiRetryFromKeyword = data.aiRetryFromKeyword ?? null;
+      if (aiGeneratedKeyword) setKeyword(aiGeneratedKeyword);
       if (data.industryFallback) {
         const searchedIndustry = industry === AUTO_DISCOVERY_INDUSTRY
           ? aiSelectedIndustry ?? "the AI-selected industry"
           : selectedIndustry;
-        const selectionNotice = industry === AUTO_DISCOVERY_INDUSTRY && aiSelectedIndustry
-          ? `AI chose ${aiSelectedIndustry}. `
-          : "";
+        const selectionNotice = aiRetryFromKeyword && aiGeneratedKeyword
+          ? `No promising businesses for "${aiRetryFromKeyword}", so AI tried "${aiGeneratedKeyword}"${aiSelectedIndustry ? ` in ${aiSelectedIndustry}` : ""}. `
+          : aiGeneratedKeyword
+          ? `AI chose "${aiGeneratedKeyword}"${aiSelectedIndustry ? ` in ${aiSelectedIndustry}` : ` in ${selectedIndustry}`}. `
+          : industry === AUTO_DISCOVERY_INDUSTRY && aiSelectedIndustry
+            ? `AI chose ${aiSelectedIndustry}. `
+            : "";
         setSearchNotice(
-          `${selectionNotice}No results matched ${searchedIndustry} on the first search. Results below use a broader search, so verify each business's industry.`
+          `${selectionNotice}No public pages matched ${searchedIndustry} in the industry-focused search, so the search was broadened.${letAiChoose ? " AI includes only businesses with source-verified missing or specifically limited online workflows." : " Verify each business's industry."}`
+        );
+      } else if (aiGeneratedKeyword) {
+        const selectedIndustryNotice = aiSelectedIndustry && aiSelectedIndustry !== "All industries"
+          ? ` in ${aiSelectedIndustry}`
+          : industry !== AUTO_DISCOVERY_INDUSTRY && selectedIndustry !== "All industries"
+            ? ` in ${selectedIndustry}`
+            : "";
+        setSearchNotice(
+          `${aiRetryFromKeyword
+            ? `No promising businesses were found for "${aiRetryFromKeyword}", so AI tried "${aiGeneratedKeyword}"${selectedIndustryNotice}.`
+            : `AI chose "${aiGeneratedKeyword}"${selectedIndustryNotice}.`} AI includes only businesses with a source-verified missing or specifically limited workflow; functional or unclear workflows are excluded.`
         );
       } else if (industry === AUTO_DISCOVERY_INDUSTRY) {
         setSearchNotice(
@@ -575,9 +733,25 @@ export function LeadDiscoveryTab({
       }
       setSearchStatus("complete");
     } catch (error) {
+      if (!searchActivityRecorded) {
+        recordSearchActivity(
+          false,
+          { query: letAiChoose ? null : keyword.trim() },
+          error instanceof Error ? error.message : "Lead search failed."
+        );
+      }
       setSearchError(error instanceof Error ? error.message : "Lead search failed. Please try again.");
       setSearchStatus("error");
     }
+  };
+
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void runSearch(false);
+  };
+
+  const handleAiChooseAndSearch = () => {
+    void runSearch(true);
   };
 
   const updateLeadEmail = (leadId: string, businessEmail: string) => {
@@ -589,11 +763,36 @@ export function LeadDiscoveryTab({
   const createDraft = async (lead: DiscoveryLead) => {
     setSavingLeadId(lead.id);
     try {
+      const resultSnapshot: LeadDiscoveryResultSnapshot = {
+        company: lead.company,
+        title: lead.title,
+        sourceUrl: lead.url,
+        officialWebsite: lead.officialWebsite,
+        businessSummary: lead.businessSummary,
+        productsServices: lead.productsServices,
+        opportunity: lead.opportunity,
+        location: lead.location,
+        contactMethods: lead.contactMethods,
+        businessEmail: lead.businessEmail.trim(),
+        contactEmail: lead.contactEmail,
+        emailSource: lead.emailSource,
+        phoneNumbers: lead.phoneNumbers,
+        socialLinks: lead.socialLinks,
+        contactInfoSource: lead.contactInfoSource,
+        observedCapabilities: lead.observedCapabilities,
+        workflowEvidence: lead.workflowEvidence,
+        sourceText: lead.fullDescription,
+      };
       const saved = await onCreateDraft({
         name: `${lead.company} team`,
         email: lead.businessEmail.trim(),
         company: lead.company,
-        context: `Lead Discovery: Found through Exa Search. Verify the business, contact, and claims before sending. Source: ${lead.url}${lead.emailSource ? ` Contact email source: ${lead.emailSource}` : ""}`,
+        context: [
+          "Lead Discovery: Found through Exa Search. Verify the business, contact, and claims before sending.",
+          `Source: ${lead.url}`,
+          lead.emailSource ? `Contact email source: ${lead.emailSource}` : "",
+          `${LEAD_DISCOVERY_RESULT_MARKER}${JSON.stringify(resultSnapshot)}`,
+        ].filter(Boolean).join("\n"),
         subject: lead.subject,
         body: lead.draftBody,
       });
@@ -683,23 +882,65 @@ export function LeadDiscoveryTab({
             </label>
           )}
 
-          <div className="mt-4 flex flex-col gap-3 border-t border-purple-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="flex items-center gap-2 text-xs leading-relaxed text-[#64748B]">
-              <Globe2 className="h-4 w-4 shrink-0 text-[#6D28D9]" />
-              Campaign goal, tone, instructions, and AI Rules are applied
-            </p>
-            <button
-              type="submit"
-              disabled={searchStatus === "searching"}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-4 py-2.5 text-sm font-semibold text-white transition hover:from-[#4C12C7] hover:to-[#891EEB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
-            >
-              {searchStatus === "searching" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-              {searchStatus === "searching" ? "Searching the web..." : "Search businesses"}
-            </button>
+          <div className="mt-4 space-y-3 border-t border-purple-100 pt-4">
+            <div className="flex items-start gap-2.5 rounded-xl border border-purple-100 bg-purple-50/60 px-3.5 py-3">
+              <Globe2 className="mt-0.5 h-4 w-4 shrink-0 text-[#6D28D9]" />
+              <div>
+                <p className="text-xs font-semibold text-[#14092A]">Campaign preferences are applied</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-[#64748B]">
+                  Goal, tone, instructions, and AI Rules guide the results. Location defaults to the Philippines, and every draft still needs review.
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={handleAiChooseAndSearch}
+                disabled={searchStatus === "searching"}
+                className="group flex min-h-[76px] w-full items-center gap-3 rounded-xl border border-purple-200 bg-white px-4 py-3 text-left transition-colors hover:border-[#6D28D9] hover:bg-purple-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#4C1D95] transition-colors group-hover:bg-purple-200">
+                  {searchStatus === "searching" && searchMode === "ai"
+                    ? <LoaderCircle className="h-4 w-4 animate-spin" />
+                    : <Sparkles className="h-4 w-4" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-[#14092A]">
+                    {searchStatus === "searching" && searchMode === "ai"
+                      ? "AI is searching for you..."
+                      : "Let AI search for you"}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-relaxed text-[#64748B]">
+                    Short searches for plausible businesses; retries once if none appear.
+                  </span>
+                </span>
+              </button>
+              <button
+                type="submit"
+                disabled={searchStatus === "searching"}
+                className="group flex min-h-[76px] w-full items-center gap-3 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#8527DC] px-4 py-3 text-left text-white shadow-sm shadow-purple-900/20 transition hover:from-[#4C12C7] hover:to-[#711FC4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                  {searchStatus === "searching" && searchMode === "manual"
+                    ? <LoaderCircle className="h-4 w-4 animate-spin" />
+                    : <Search className="h-4 w-4" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold">
+                    {searchStatus === "searching" && searchMode === "manual"
+                      ? "Searching the web..."
+                      : "Search businesses"}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-relaxed text-purple-100">
+                    Use your business or opportunity phrase.
+                  </span>
+                </span>
+              </button>
+            </div>
           </div>
           <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-[#64748B]">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
-            Emails are surfaced from websites Gemini confirms as official, including shared inboxes and addresses listed near contact details. Verify the source; drafts still require employee review.
+            Emails are checked on indexed pages and official contact pages when needed. Verify the source; drafts still require employee review.
           </p>
           <button type="button" onClick={onOpenCampaignSettings} className="mt-4 text-xs font-semibold text-[#5B18E6] hover:underline">
             Edit Campaign &amp; AI Setup rules
@@ -716,8 +957,16 @@ export function LeadDiscoveryTab({
           <div className="flex items-center gap-3">
             <LoaderCircle className="h-5 w-5 animate-spin text-[#6D28D9]" />
             <div>
-              <h3 className="text-sm font-bold text-[#14092A]">Searching the web and analyzing evidence</h3>
-              <p className="mt-1 text-xs text-[#64748B]">Exa is finding relevant pages while Gemini prepares summaries. This may take a few seconds.</p>
+              <h3 className="text-sm font-bold text-[#14092A]">
+                {searchMode === "ai"
+                  ? "AI is searching for relevant businesses"
+                  : "Searching the web and analyzing evidence"}
+              </h3>
+              <p className="mt-1 text-xs text-[#64748B]">
+                {searchMode === "ai"
+                  ? "Gemini picks a short business-and-service search from your campaign settings. It includes only source-verified missing or limited workflows and tries one other segment if none qualify."
+                  : "Exa is finding relevant pages and checking official contact pages for public emails when needed. Gemini is reviewing the evidence."}
+              </p>
             </div>
           </div>
         </section>
@@ -734,16 +983,27 @@ export function LeadDiscoveryTab({
           {searchNotice}
         </p>
       )}
+      {searchStatus === "complete" && contactLookupWarning && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">
+          {contactLookupWarning}
+        </p>
+      )}
 
       {searchStatus === "complete" &&
         (leads.length === 0 ? (
           <div className="rounded-2xl border border-purple-100/80 bg-white p-10 text-center shadow-sm">
             <p className="text-sm font-semibold text-[#14092A]">
-              {searchNotice
+              {searchMode === "ai"
+                ? "No businesses appeared in the AI search."
+                : searchNotice
                 ? "No public business pages were found, even after broadening the search."
                 : "No public business pages matched those filters."}
             </p>
-            <p className="mt-1 text-xs text-[#64748B]">Try a different keyword, location, or industry.</p>
+            <p className="mt-1 text-xs text-[#64748B]">
+              {searchMode === "ai"
+                ? "AI tried one other business segment, but neither search had a source-verified workflow gap. Try a different location or industry, or use Search businesses with your own phrase."
+                : "Try a different keyword, location, or industry."}
+            </p>
           </div>
         ) : (
           <section aria-label="Web search results" className="space-y-3">
@@ -751,7 +1011,9 @@ export function LeadDiscoveryTab({
               <div>
                 <h3 className="text-base font-bold text-[#14092A]">Search results</h3>
                 <p className="mt-1 text-xs text-[#64748B]">
-                  Review each source and its evidence before creating a draft.
+                  {searchMode === "ai"
+                    ? "AI selected these businesses based on a source-verified missing or specifically limited online workflow. Review the quote and source before contacting."
+                    : "Review each source and its evidence before creating a draft."}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -789,9 +1051,14 @@ export function LeadDiscoveryTab({
                       </a>
                       <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[#475569]">{lead.description || "No page excerpt was provided. Open the source to review it."}</p>
                       <p className="mt-3 rounded-lg bg-purple-50 px-3 py-2 text-sm leading-relaxed text-[#4C12C7]">
-                        <span className="font-semibold">Evidence-based service fit: </span>
+                        <span className="font-semibold">AI&apos;s outreach idea: </span>
                         {lead.opportunity}
                       </p>
+                      {lead.workflowEvidence && (
+                        <p className="mt-2 border-l-2 border-purple-300 pl-2 text-xs leading-relaxed text-[#475569]">
+                          Source evidence: “{lead.workflowEvidence}”
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex shrink-0 flex-row gap-2 md:flex-col">

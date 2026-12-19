@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
 import { createClient } from "@/lib/supabase/client";
+import { recordAccountActivity } from "@/lib/supabase/activity";
 import { isAdminSetupComplete } from "@/lib/supabase/setup-status";
 
 function LoginLogo() {
@@ -82,7 +83,9 @@ export default function LoginPage() {
           error: sessionError,
         } = await createClient().auth.getUser();
 
-        if (sessionError) throw sessionError;
+        if (sessionError && sessionError.name !== "AuthSessionMissingError") {
+          throw sessionError;
+        }
         if (active && user) {
           router.replace("/dashboard");
           return;
@@ -151,6 +154,12 @@ export default function LoginPage() {
         setEmailInvalid(feedback.invalidCredentials);
         setPasswordInvalid(feedback.invalidCredentials);
         return;
+      }
+
+      try {
+        await recordAccountActivity("Signed in", "Signed in to the AIMail workspace.");
+      } catch (activityError) {
+        console.error("Could not save sign-in activity.", activityError);
       }
 
       router.push("/dashboard");

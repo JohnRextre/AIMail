@@ -1,37 +1,44 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import {
-  Bold,
   Check,
-  CheckCircle2,
   Copy,
   LayoutGrid,
-  Link2,
   List,
   Pencil,
   Plus,
   PlusCircle,
   Search,
-  Send,
+  Trash2,
   X,
 } from "lucide-react";
+import { EditDraftModal } from "./EditDraftModal";
 import { PaginationFooter } from "./PaginationFooter";
+import {
+  SavedDraftBodyEditor,
+  type SavedDraftBodyEditorHandle,
+} from "./SavedDraftBodyEditor";
 import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import {
-  SAMPLE_CONTACTS,
   type ContactRow,
   type DraftItem,
+  type SavedEmailLeadSource,
   type SavedEmailItem,
   type SavedEmailTag,
 } from "./types";
 
 interface SavedLibraryTabProps {
   savedEmails: SavedEmailItem[];
+  savedEmailsLoading: boolean;
   categories: string[];
   contacts: ContactRow[];
-  onSaveToPendingCheck: (draft: Omit<DraftItem, "id">) => void;
+  attachmentsAvailable?: boolean;
+  onSaveToPendingCheck: (
+    draft: Omit<DraftItem, "id">,
+    attachments?: File[]
+  ) => boolean | Promise<boolean>;
   onSendManually: (payload: {
     recipient: string;
     email: string;
@@ -39,14 +46,18 @@ interface SavedLibraryTabProps {
     subject: string;
     body: string;
   }) => void;
-  onAddSavedEmail: (item: Omit<SavedEmailItem, "id" | "createdAt">) => void;
+  onAddSavedEmail: (
+    item: Omit<SavedEmailItem, "id" | "createdAt">
+  ) => void | Promise<void>;
   onUpdateSavedEmail: (
     id: string,
     updates: Omit<SavedEmailItem, "id" | "createdAt">
-  ) => void;
+  ) => void | Promise<void>;
+  onDeleteSavedEmail: (id: string) => void | Promise<void>;
 }
 
 type TagFilter = "All" | SavedEmailTag;
+type TemplateSaveStatus = "saved" | "unsaved" | "saving" | "error";
 
 const PRESET_CATEGORIES = [
   "Website & System Offer",
@@ -54,29 +65,72 @@ const PRESET_CATEGORIES = [
   "Partnership",
 ] as const;
 
+const LEAD_SOURCE_OPTIONS: OwnerSelectOption<SavedEmailLeadSource>[] = [
+  { value: "exa_search", label: "Lead Discovery · Exa Search" },
+  { value: "manual", label: "Manual" },
+];
+
+function getLeadSourceLabel(source: SavedEmailLeadSource) {
+  return source === "exa_search" ? "Lead Discovery · Exa Search" : "Manual";
+}
+
 const SHOW_OPTIONS: OwnerSelectOption<number>[] = [4, 8, 12].map((count) => ({
   value: count,
   label: `Show ${count}`,
 }));
 
-function applyPlaceholders(text: string, name: string, company: string): string {
+function applyPlaceholders(
+  text: string,
+  name: string,
+  company: string,
+  email: string
+): string {
   const safeName = name.trim() || "[Name]";
   const safeCompany = company.trim() || "[Company]";
+  const safeEmail = email.trim() || "[Email]";
   return text
     .replaceAll("[Name]", safeName)
-    .replaceAll("[Company]", safeCompany);
+    .replaceAll("[Company]", safeCompany)
+    .replaceAll("[Email]", safeEmail);
+}
+
+function makeCampaignDraft(
+  template: SavedEmailItem,
+  contact?: ContactRow
+): DraftItem {
+  const name = contact?.name ?? "";
+  const company = contact?.company ?? "";
+  const email = contact?.email ?? "";
+
+  return {
+    id: `saved-template-${template.id}`,
+    name,
+    email,
+    company,
+    context: template.tag,
+    category: "Retail & Stores",
+    subject: applyPlaceholders(template.subject, name, company, email),
+    body: applyPlaceholders(template.body, name, company, email),
+    bodyHtml: template.bodyHtml
+      ? applyPlaceholders(template.bodyHtml, name, company, email)
+      : undefined,
+  };
 }
 
 export function SavedLibraryTab({
   savedEmails,
+  savedEmailsLoading,
   categories,
   contacts,
+  attachmentsAvailable = true,
   onSaveToPendingCheck,
   onSendManually,
   onAddSavedEmail,
   onUpdateSavedEmail,
+  onDeleteSavedEmail,
 }: SavedLibraryTabProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [tagFilter, setTagFilter] = useState<TagFilter>("All");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -92,22 +146,26 @@ export function SavedLibraryTab({
   const [templateTag, setTemplateTag] = useState<string>(
     "Website & System Offer"
   );
+  const [templateLeadSource, setTemplateLeadSource] =
+    useState<SavedEmailLeadSource>("manual");
   const [customCategory, setCustomCategory] = useState("");
   const [templateSubject, setTemplateSubject] = useState("");
   const [templateBody, setTemplateBody] = useState("");
+  const [templateBodyHtml, setTemplateBodyHtml] = useState("");
+  const [templateSaveStatus, setTemplateSaveStatus] =
+    useState<TemplateSaveStatus>("saved");
+  const [templateSaveError, setTemplateSaveError] = useState<string | null>(null);
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
+  const templateBodyEditorRef = useRef<SavedDraftBodyEditorHandle | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SavedEmailItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeletingSavedEmail, setIsDeletingSavedEmail] = useState(false);
 
   // Campaign Draft Composer Modal ("Use in Campaign") state
   const [composerTemplate, setComposerTemplate] =
     useState<SavedEmailItem | null>(null);
-  const [selectedContactId, setSelectedContactId] = useState<string>("custom");
-  const [recipientName, setRecipientName] = useState("");
-  const [recipientCompany, setRecipientCompany] = useState("");
-  const [recipientEmail, setRecipientEmail] = useState("");
-  const [draftSubject, setDraftSubject] = useState("");
-  const [draftBody, setDraftBody] = useState("");
-  const [composerError, setComposerError] = useState("");
 
-  const availableContacts = contacts.length > 0 ? contacts : SAMPLE_CONTACTS;
+  const availableContacts = contacts;
 
   const tagFilters = useMemo(() => {
     const customTags = Array.from(
@@ -152,28 +210,41 @@ export function SavedLibraryTab({
     const text = `Subject: ${item.subject}\n\n${item.body}`;
     try {
       await navigator.clipboard.writeText(text);
-    } catch {
-      // Clipboard fallback if browser blocks access
+      setCopyError(null);
+      setCopiedId(item.id);
+      setTimeout(() => {
+        setCopiedId((prev) => (prev === item.id ? null : prev));
+      }, 2000);
+    } catch (error) {
+      setCopiedId(null);
+      setCopyError(
+        error instanceof Error
+          ? `Could not copy the subject and message: ${error.message}`
+          : "Could not copy the subject and message."
+      );
     }
-    setCopiedId(item.id);
-    setTimeout(() => {
-      setCopiedId((prev) => (prev === item.id ? null : prev));
-    }, 2000);
   };
 
   const openCreateModal = () => {
     setEditingTemplateId(null);
+    setTemplateSaveStatus("unsaved");
+    setTemplateSaveError(null);
     setTemplateTitle("");
     setTemplateTag("Website & System Offer");
+    setTemplateLeadSource("manual");
     setCustomCategory("");
     setTemplateSubject("");
     setTemplateBody("");
+    setTemplateBodyHtml("");
     setIsTemplateModalOpen(true);
   };
 
   const openEditModal = (item: SavedEmailItem) => {
     setEditingTemplateId(item.id);
+    setTemplateSaveStatus("saved");
+    setTemplateSaveError(null);
     setTemplateTitle(item.title);
+    setTemplateLeadSource(item.leadSource);
     const isPreset = (PRESET_CATEGORIES as readonly string[]).includes(item.tag);
     if (isPreset) {
       setTemplateTag(item.tag);
@@ -184,30 +255,30 @@ export function SavedLibraryTab({
     }
     setTemplateSubject(item.subject);
     setTemplateBody(item.body);
+    setTemplateBodyHtml(item.bodyHtml ?? "");
     setIsTemplateModalOpen(true);
   };
 
-  const appendTemplateSnippet = (snippet: string, inline = false) => {
-    if (inline) {
-      const spacer =
-        templateBody.length === 0 || templateBody.endsWith(" ") || templateBody.endsWith("\n")
-          ? ""
-          : " ";
-      setTemplateBody(`${templateBody}${spacer}${snippet}`);
-      return;
-    }
-    const separator =
-      templateBody.endsWith("\n") || templateBody.length === 0 ? "" : "\n";
-    setTemplateBody(`${templateBody}${separator}${snippet}`);
+  const markTemplateDirty = () => {
+    setTemplateSaveStatus("unsaved");
+    setTemplateSaveError(null);
   };
 
-  const handleTemplateSubmit = (e: FormEvent) => {
+  const handleTemplateSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const bodyContent = templateBodyEditorRef.current?.getBody() ?? {
+      body: templateBody,
+      bodyHtml: templateBodyHtml,
+    };
     if (
       !templateTitle.trim() ||
       !templateSubject.trim() ||
-      !templateBody.trim()
+      !bodyContent.body.trim()
     ) {
+      setTemplateSaveStatus("unsaved");
+      setTemplateSaveError(
+        "Fill in a title, subject, and email body before saving."
+      );
       return;
     }
 
@@ -219,123 +290,86 @@ export function SavedLibraryTab({
     const payload = {
       title: templateTitle.trim(),
       tag: resolvedTag,
+      leadSource: templateLeadSource,
       subject: templateSubject.trim(),
-      body: templateBody.trim(),
+      body: bodyContent.body.trim(),
+      bodyHtml: bodyContent.bodyHtml,
     };
 
-    if (editingTemplateId) {
-      onUpdateSavedEmail(editingTemplateId, payload);
-    } else {
-      onAddSavedEmail(payload);
-      setCurrentPage(1);
+    setTemplateSaveStatus("saving");
+    setTemplateSaveError(null);
+    setIsSavingTemplate(true);
+    try {
+      if (editingTemplateId) {
+        await onUpdateSavedEmail(editingTemplateId, payload);
+        setTemplateSaveStatus("saved");
+      } else {
+        await onAddSavedEmail(payload);
+        setTemplateSaveStatus("saved");
+        setCurrentPage(1);
+        setIsTemplateModalOpen(false);
+      }
+    } catch (saveError) {
+      setTemplateSaveStatus("error");
+      setTemplateSaveError(
+        saveError instanceof Error ? saveError.message : "Could not save this saved draft."
+      );
+    } finally {
+      setIsSavingTemplate(false);
     }
-    setIsTemplateModalOpen(false);
+  };
+
+  const handleDeleteSavedEmail = async () => {
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    setIsDeletingSavedEmail(true);
+    try {
+      await onDeleteSavedEmail(deleteTarget.id);
+      setDeleteTarget(null);
+    } catch (deleteSaveError) {
+      setDeleteError(
+        deleteSaveError instanceof Error
+          ? deleteSaveError.message
+          : "Could not remove this saved draft."
+      );
+    } finally {
+      setIsDeletingSavedEmail(false);
+    }
   };
 
   const openCampaignComposer = (template: SavedEmailItem) => {
-    const firstContact = availableContacts[0];
     setComposerTemplate(template);
-    setComposerError("");
-    if (firstContact) {
-      setSelectedContactId(firstContact.id);
-      setRecipientName(firstContact.name);
-      setRecipientCompany(firstContact.company);
-      setRecipientEmail(firstContact.email);
-      setDraftSubject(
-        applyPlaceholders(
-          template.subject,
-          firstContact.name,
-          firstContact.company
-        )
-      );
-      setDraftBody(
-        applyPlaceholders(
-          template.body,
-          firstContact.name,
-          firstContact.company
-        )
-      );
-    } else {
-      setSelectedContactId("custom");
-      setRecipientName("");
-      setRecipientCompany("");
-      setRecipientEmail("");
-      setDraftSubject(template.subject);
-      setDraftBody(template.body);
-    }
   };
 
-  const handleContactSelect = (contactId: string) => {
-    setSelectedContactId(contactId);
-    setComposerError("");
+  const handleCampaignSaveToPending = async (
+    updates: Partial<DraftItem>,
+    attachments: File[] = []
+  ) => {
     if (!composerTemplate) return;
-
-    if (contactId === "custom") {
-      setRecipientName("");
-      setRecipientCompany("");
-      setRecipientEmail("");
-      setDraftSubject(composerTemplate.subject);
-      setDraftBody(composerTemplate.body);
-      return;
-    }
-
-    const found = availableContacts.find((c) => c.id === contactId);
-    if (found) {
-      setRecipientName(found.name);
-      setRecipientCompany(found.company);
-      setRecipientEmail(found.email);
-      setDraftSubject(
-        applyPlaceholders(composerTemplate.subject, found.name, found.company)
-      );
-      setDraftBody(
-        applyPlaceholders(composerTemplate.body, found.name, found.company)
-      );
-    }
-  };
-
-  const appendComposerFormatting = (snippet: string) => {
-    const separator =
-      draftBody.endsWith("\n") || draftBody.length === 0 ? "" : "\n";
-    setDraftBody(`${draftBody}${separator}${snippet}`);
-  };
-
-  const validateComposer = (): boolean => {
-    if (
-      !recipientName.trim() ||
-      !recipientEmail.trim() ||
-      !draftSubject.trim() ||
-      !draftBody.trim()
-    ) {
-      setComposerError(
-        "Please fill in Recipient Name, Email Address, Subject Line, and Email Body."
-      );
-      return false;
-    }
-    return true;
-  };
-
-  const handleSaveDraftToPending = () => {
-    if (!validateComposer()) return;
-    onSaveToPendingCheck({
-      name: recipientName.trim(),
-      email: recipientEmail.trim(),
-      company: recipientCompany.trim() || "Custom Recipient",
-      context: composerTemplate ? composerTemplate.tag : "From Saved Library",
+    const saved = await onSaveToPendingCheck({
+      name: updates.name ?? "",
+      email: updates.email ?? "",
+      company: updates.company || "Custom Recipient",
+      context: composerTemplate.tag,
       category: "Retail & Stores",
-      subject: draftSubject.trim(),
-      body: draftBody.trim(),
-    });
+      subject: updates.subject ?? composerTemplate.subject,
+      body: updates.body ?? composerTemplate.body,
+      bodyHtml: updates.bodyHtml,
+      attachments: updates.attachments,
+    }, attachments);
+    if (!saved) {
+      throw new Error("Could not save this draft and its attachments to Pending Check.");
+    }
     setComposerTemplate(null);
   };
 
-  const handleSendManuallyClick = () => {
-    if (!validateComposer()) return;
-    onSendManually({
-      recipient: recipientName.trim(),
-      email: recipientEmail.trim(),
-      company: recipientCompany.trim() || "Custom Recipient",
-      subject: draftSubject.trim(),
-      body: draftBody.trim(),
+  const handleCampaignSendManually = async (updates: Partial<DraftItem>) => {
+    await onSendManually({
+      recipient: updates.name ?? "",
+      email: updates.email ?? "",
+      company: updates.company || "Custom Recipient",
+      subject: updates.subject ?? "",
+      body: updates.body ?? "",
     });
     setComposerTemplate(null);
   };
@@ -459,8 +493,21 @@ export function SavedLibraryTab({
         </div>
       </div>
 
+      {copyError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+        >
+          {copyError}
+        </p>
+      )}
+
       {/* Template Grid / List */}
-      {visibleEmails.length === 0 ? (
+      {savedEmailsLoading ? (
+        <div role="status" className="rounded-2xl border border-purple-100/80 bg-white p-10 text-center text-sm font-medium text-[#64748B] shadow-sm">
+          Loading saved drafts…
+        </div>
+      ) : visibleEmails.length === 0 ? (
         <div className="rounded-2xl border border-purple-100/80 bg-white p-10 text-center shadow-sm">
           <p className="text-sm font-semibold text-[#14092A]">
             No matching saved drafts found.
@@ -481,12 +528,18 @@ export function SavedLibraryTab({
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 border-b border-purple-100 bg-purple-50/70 px-5 py-3.5">
-                    <div>
-                      <h3 className="text-sm font-bold text-[#14092A]">
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        title={item.title}
+                        className="line-clamp-2 min-h-10 break-words text-sm font-bold leading-5 text-[#14092A]"
+                      >
                         {item.title}
                       </h3>
                       <span className="mt-1 inline-block rounded-full border border-purple-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
                         {item.tag}
+                      </span>
+                      <span className="ml-1 mt-1 inline-block rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                        {getLeadSourceLabel(item.leadSource)}
                       </span>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -506,7 +559,7 @@ export function SavedLibraryTab({
                   </div>
 
                   <div className="p-5">
-                    <p className="text-xs font-semibold text-[#475569]">
+                    <p className="line-clamp-2 break-words text-xs font-semibold text-[#475569]">
                       Subject:{" "}
                       <span className="font-medium text-[#14092A]">
                         {item.subject}
@@ -525,6 +578,8 @@ export function SavedLibraryTab({
                   <button
                     type="button"
                     onClick={() => handleCopy(item)}
+                    title="Copies the subject and message body, not the recipient's address"
+                    aria-label={`Copy the subject and message for ${item.title}`}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#14092A] transition-colors hover:border-[#6D28D9] hover:bg-purple-50"
                   >
                     {isCopied ? (
@@ -548,6 +603,18 @@ export function SavedLibraryTab({
                     <PlusCircle className="h-3.5 w-3.5" />
                     <span>Use in Campaign</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(item);
+                    }}
+                    aria-label={`Remove ${item.title} from Saved Drafts`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 transition-colors hover:border-red-300 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Remove</span>
+                  </button>
                 </div>
               </div>
             );
@@ -564,11 +631,17 @@ export function SavedLibraryTab({
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-bold text-[#14092A]">
+                    <h3
+                      title={item.title}
+                      className="line-clamp-2 min-w-0 break-words text-sm font-bold leading-5 text-[#14092A]"
+                    >
                       {item.title}
                     </h3>
                     <span className="rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
                       {item.tag}
+                    </span>
+                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {getLeadSourceLabel(item.leadSource)}
                     </span>
                     <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
                       {item.createdAt}
@@ -598,6 +671,8 @@ export function SavedLibraryTab({
                   <button
                     type="button"
                     onClick={() => handleCopy(item)}
+                    title="Copies the subject and message body, not the recipient's address"
+                    aria-label={`Copy the subject and message for ${item.title}`}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-3 py-2 text-xs font-semibold text-[#14092A] transition-colors hover:border-[#6D28D9] hover:bg-purple-50"
                   >
                     {isCopied ? (
@@ -608,7 +683,7 @@ export function SavedLibraryTab({
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5 text-[#6D28D9]" />
-                        <span>Copy</span>
+                        <span>Copy Email</span>
                       </>
                     )}
                   </button>
@@ -620,6 +695,18 @@ export function SavedLibraryTab({
                   >
                     <PlusCircle className="h-3.5 w-3.5" />
                     <span>Use in Campaign</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(item);
+                    }}
+                    aria-label={`Remove ${item.title} from Saved Drafts`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 transition-colors hover:border-red-300 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Remove</span>
                   </button>
                 </div>
               </div>
@@ -639,228 +726,81 @@ export function SavedLibraryTab({
         onPageChange={(page) => setCurrentPage(page)}
       />
 
-      {/* Full-View Fixed Campaign Draft Composer Modal ("Use in Campaign") */}
-      {composerTemplate &&
+      {composerTemplate && (
+        <EditDraftModal
+          key={composerTemplate.id}
+          mode="campaign"
+          draft={makeCampaignDraft(composerTemplate, availableContacts[0])}
+          campaignContacts={availableContacts}
+          campaignTemplate={composerTemplate}
+          attachmentsAvailable={attachmentsAvailable}
+          savedEmails={savedEmails}
+          onSaveAndClose={() => setComposerTemplate(null)}
+          onSaveAndApprove={handleCampaignSaveToPending}
+          onSendManually={handleCampaignSendManually}
+          onReject={() => setComposerTemplate(null)}
+        />
+      )}
+
+      {deleteTarget &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="campaign-composer-title"
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-8"
-          >
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
             <div
               aria-hidden="true"
-              onClick={() => setComposerTemplate(null)}
+              onClick={() => {
+                if (!isDeletingSavedEmail) setDeleteTarget(null);
+              }}
               className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs"
             />
-            <div className="owner-portal-dialog relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
-              {/* Dark Midnight Purple Modal Header */}
-              <div className="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-5 py-3.5 text-white sm:px-6">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="shrink-0 rounded-full border border-purple-400/30 bg-purple-500/20 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-purple-200">
-                    Campaign Draft Composer
-                  </span>
-                  <h3
-                    id="campaign-composer-title"
-                    className="truncate text-sm font-bold text-white"
-                  >
-                    {composerTemplate.title}
-                  </h3>
-                </div>
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="remove-saved-draft-title"
+              aria-describedby="remove-saved-draft-description"
+              className="owner-portal-dialog relative z-10 w-full max-w-sm rounded-2xl border border-purple-200 bg-white p-5 shadow-2xl sm:p-6"
+            >
+              <h3
+                id="remove-saved-draft-title"
+                className="text-base font-bold text-[#14092A]"
+              >
+                Remove saved draft?
+              </h3>
+              <p
+                id="remove-saved-draft-description"
+                className="mt-2 text-sm leading-6 text-[#475569]"
+              >
+                This removes the saved copy from your library. Any existing
+                drafts in Pending Check or Queue will not be affected.
+              </p>
+              {deleteError && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+                >
+                  {deleteError}
+                </p>
+              )}
+              <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
-                  onClick={() => setComposerTemplate(null)}
-                  aria-label="Close composer modal"
-                  className="rounded-lg p-1.5 text-purple-200 transition-colors hover:bg-white/10 hover:text-white"
+                  disabled={isDeletingSavedEmail}
+                  onClick={() => setDeleteTarget(null)}
+                  className="rounded-xl border border-purple-200 bg-white px-4 py-2.5 text-xs font-semibold text-[#475569] hover:bg-purple-50 disabled:opacity-50"
                 >
-                  <X className="h-4 w-4" />
+                  Cancel
                 </button>
-              </div>
-
-              {/* Modal Body */}
-              <div className="flex min-h-0 flex-1 flex-col gap-3.5 p-5 sm:p-6">
-                {composerError && (
-                  <div
-                    role="alert"
-                    className="shrink-0 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700"
-                  >
-                    {composerError}
-                  </div>
-                )}
-
-                {/* Quick Pick + Recipient Fields */}
-                <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-4">
-                  <div>
-                    <label
-                      htmlFor="composer-recipient-select"
-                      className="block text-xs font-semibold text-[#475569]"
-                    >
-                      Quick Pick Recipient
-                    </label>
-                    <select
-                      id="composer-recipient-select"
-                      value={selectedContactId}
-                      onChange={(e) => handleContactSelect(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] px-3 py-2 text-xs font-medium text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                    >
-                      {availableContacts.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} — {c.company}
-                        </option>
-                      ))}
-                      <option value="custom">Custom Recipient</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="composer-name"
-                      className="block text-xs font-semibold text-[#475569]"
-                    >
-                      Recipient Name
-                    </label>
-                    <input
-                      id="composer-name"
-                      type="text"
-                      value={recipientName}
-                      onChange={(e) => setRecipientName(e.target.value)}
-                      placeholder="Marco Reyes"
-                      className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] px-3 py-2 text-xs text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="composer-company"
-                      className="block text-xs font-semibold text-[#475569]"
-                    >
-                      Company
-                    </label>
-                    <input
-                      id="composer-company"
-                      type="text"
-                      value={recipientCompany}
-                      onChange={(e) => setRecipientCompany(e.target.value)}
-                      placeholder="Reyes Hardware"
-                      className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] px-3 py-2 text-xs text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="composer-email"
-                      className="block text-xs font-semibold text-[#475569]"
-                    >
-                      Email Address
-                    </label>
-                    <input
-                      id="composer-email"
-                      type="email"
-                      value={recipientEmail}
-                      onChange={(e) => setRecipientEmail(e.target.value)}
-                      placeholder="marco@reyeshardware.ph"
-                      className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] px-3 py-2 text-xs text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                    />
-                  </div>
-                </div>
-
-                {/* Subject Line */}
-                <div className="shrink-0">
-                  <label
-                    htmlFor="composer-subject"
-                    className="block text-xs font-semibold text-[#475569]"
-                  >
-                    Subject Line
-                  </label>
-                  <input
-                    id="composer-subject"
-                    type="text"
-                    value={draftSubject}
-                    onChange={(e) => setDraftSubject(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] px-3.5 py-2 text-sm font-semibold text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                  />
-                </div>
-
-                {/* Email Body (stretches cleanly to fill fixed height) */}
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="composer-body"
-                      className="block text-xs font-semibold text-[#475569]"
-                    >
-                      Email Body
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          appendComposerFormatting("**important text**")
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-medium text-[#475569] hover:border-purple-200 hover:bg-purple-50 hover:text-[#14092A]"
-                      >
-                        <Bold className="h-3 w-3" />
-                        <span>Bold</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => appendComposerFormatting("- Key point")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-medium text-[#475569] hover:border-purple-200 hover:bg-purple-50 hover:text-[#14092A]"
-                      >
-                        <List className="h-3 w-3" />
-                        <span>Bullet List</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          appendComposerFormatting("https://fsudolab.com")
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-medium text-[#475569] hover:border-purple-200 hover:bg-purple-50 hover:text-[#14092A]"
-                      >
-                        <Link2 className="h-3 w-3" />
-                        <span>Insert Link</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <textarea
-                    id="composer-body"
-                    value={draftBody}
-                    onChange={(e) => setDraftBody(e.target.value)}
-                    className="mt-1.5 min-h-0 w-full flex-1 resize-none rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] p-3.5 text-sm leading-relaxed text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                  />
-                </div>
-
-                {/* Modal Footer Buttons */}
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-purple-100 pt-3.5">
-                  <button
-                    type="button"
-                    onClick={() => setComposerTemplate(null)}
-                    className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#14092A]"
-                  >
-                    Cancel
-                  </button>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleSaveDraftToPending}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-4 py-2 text-xs font-semibold text-[#6D28D9] transition-colors hover:border-[#6D28D9] hover:bg-purple-50"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      <span>Save to Pending Check</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleSendManuallyClick}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-purple-600/25 transition-all duration-200 hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.03] active:scale-[0.98]"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      <span>Send Manually Now</span>
-                    </button>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  disabled={isDeletingSavedEmail}
+                  onClick={() => void handleDeleteSavedEmail()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>
+                    {isDeletingSavedEmail ? "Removing…" : "Remove from Library"}
+                  </span>
+                </button>
               </div>
             </div>
           </div>,
@@ -884,65 +824,130 @@ export function SavedLibraryTab({
             />
             <div className="owner-portal-dialog relative z-10 flex h-[84vh] max-h-[760px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl">
               <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-5 py-3.5 text-white sm:px-6">
-                <h3
-                  id="new-saved-draft-title"
-                  className="text-sm font-bold text-white"
-                >
-                  {editingTemplateId ? "Edit Saved Draft" : "New Saved Draft"}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setIsTemplateModalOpen(false)}
-                  aria-label="Close modal"
-                  className="rounded-lg p-1.5 text-purple-200 transition-colors hover:bg-white/10 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <h3
+                    id="new-saved-draft-title"
+                    className="shrink-0 text-sm font-bold text-white"
+                  >
+                    {editingTemplateId ? "Edit Saved Draft" : "New Saved Draft"}
+                  </h3>
+                  {templateTitle.trim() && (
+                    <span
+                      title={templateTitle}
+                      className="hidden max-w-64 truncate rounded-full bg-purple-500/25 px-2.5 py-0.5 text-[11px] font-medium text-purple-200 sm:inline-block"
+                    >
+                      {templateTitle}
+                    </span>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className={`max-w-[120px] truncate text-[9px] sm:max-w-none sm:text-[10px] ${
+                      templateSaveStatus === "error"
+                        ? "text-rose-200"
+                        : "text-purple-200"
+                    }`}
+                  >
+                    {templateSaveStatus === "saving"
+                      ? "Saving…"
+                      : templateSaveStatus === "saved"
+                        ? "All changes saved"
+                        : templateSaveStatus === "error"
+                          ? "Save failed"
+                          : "Unsaved changes"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsTemplateModalOpen(false)}
+                    aria-label="Close modal"
+                    className="rounded-lg p-1.5 text-purple-200 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               <form
                 onSubmit={handleTemplateSubmit}
                 className="flex min-h-0 flex-1 flex-col gap-3.5 p-5 sm:p-6"
               >
+                {templateSaveError && (
+                  <p
+                    role="alert"
+                    className="shrink-0 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+                  >
+                    {templateSaveError}
+                  </p>
+                )}
                 <div className="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label
                       htmlFor="new-tpl-title"
                       className="block text-xs font-semibold text-[#14092A]"
                     >
-                      Template Title
+                      Saved Draft Title
                     </label>
                     <input
                       id="new-tpl-title"
                       type="text"
                       required
+                      maxLength={80}
                       value={templateTitle}
-                      onChange={(e) => setTemplateTitle(e.target.value)}
-                      placeholder="e.g., E-Commerce Website Proposal"
+                      onChange={(e) => {
+                        setTemplateTitle(e.target.value);
+                        markTemplateDirty();
+                      }}
+                      placeholder="e.g., Clinic Follow-up"
                       className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] px-3.5 py-2 text-sm text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                     />
+                    <p className="mt-1 text-[11px] text-[#64748B]">
+                      Keep this short; lead source is saved separately.
+                    </p>
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="new-tpl-tag"
+                    <p
                       className="block text-xs font-semibold text-[#14092A]"
                     >
                       Category
-                    </label>
-                    <select
-                      id="new-tpl-tag"
+                    </p>
+                    <OwnerSelect
                       value={templateTag}
-                      onChange={(e) => setTemplateTag(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                    options={[
+                      ...categories.map((category) => ({
+                        value: category,
+                        label: category,
+                      })),
+                      { value: "Others", label: "Others" },
+                    ]}
+                    onChange={(value) => {
+                      setTemplateTag(value);
+                      markTemplateDirty();
+                      }}
+                    ariaLabel="Category"
+                    containerClassName="mt-1.5 w-full"
+                    portalOptions
+                    />
+                  </div>
+                  <div>
+                    <p
+                    className="block text-xs font-semibold text-[#14092A]"
                     >
-                      {categories.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                      <option value="Others">Others</option>
-                    </select>
+                    Lead Source
+                    </p>
+                    <OwnerSelect
+                    value={templateLeadSource}
+                    options={LEAD_SOURCE_OPTIONS}
+                    onChange={(value) => {
+                      setTemplateLeadSource(value);
+                      markTemplateDirty();
+                    }}
+                    ariaLabel="Lead Source"
+                    containerClassName="mt-1.5 w-full"
+                    portalOptions
+                    />
                   </div>
                 </div>
 
@@ -959,7 +964,10 @@ export function SavedLibraryTab({
                       type="text"
                       required
                       value={customCategory}
-                      onChange={(e) => setCustomCategory(e.target.value)}
+                      onChange={(e) => {
+                        setCustomCategory(e.target.value);
+                        markTemplateDirty();
+                      }}
                       placeholder="Type custom category (e.g., Event Invite, Promo)"
                       className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] px-3.5 py-2 text-sm text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                     />
@@ -978,75 +986,39 @@ export function SavedLibraryTab({
                     type="text"
                     required
                     value={templateSubject}
-                    onChange={(e) => setTemplateSubject(e.target.value)}
+                    onChange={(e) => {
+                      setTemplateSubject(e.target.value);
+                      markTemplateDirty();
+                    }}
                     placeholder="Custom Website & Ordering System for [Company]"
                     className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] px-3.5 py-2 text-sm font-semibold text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                   />
                 </div>
 
                 <div className="flex min-h-0 flex-1 flex-col">
-                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="new-tpl-body"
-                      className="block text-xs font-semibold text-[#14092A]"
-                    >
-                      Email Body
-                    </label>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => appendTemplateSnippet("[Name]", true)}
-                        className="rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] transition-colors hover:bg-purple-100"
-                      >
-                        + [Name]
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => appendTemplateSnippet("[Company]", true)}
-                        className="rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] transition-colors hover:bg-purple-100"
-                      >
-                        + [Company]
-                      </button>
-                      <span className="mx-0.5 h-3.5 w-px bg-purple-200" />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          appendTemplateSnippet("**important text**")
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 py-0.5 text-[11px] font-medium text-[#475569] hover:border-purple-200 hover:bg-purple-50 hover:text-[#14092A]"
-                      >
-                        <Bold className="h-3 w-3" />
-                        <span>Bold</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => appendTemplateSnippet("- Key point")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 py-0.5 text-[11px] font-medium text-[#475569] hover:border-purple-200 hover:bg-purple-50 hover:text-[#14092A]"
-                      >
-                        <List className="h-3 w-3" />
-                        <span>Bullet List</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          appendTemplateSnippet("https://fsudolab.com")
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 py-0.5 text-[11px] font-medium text-[#475569] hover:border-purple-200 hover:bg-purple-50 hover:text-[#14092A]"
-                      >
-                        <Link2 className="h-3 w-3" />
-                        <span>Insert Link</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <textarea
-                    id="new-tpl-body"
-                    required
-                    value={templateBody}
-                    onChange={(e) => setTemplateBody(e.target.value)}
-                    placeholder="Hi [Name], we'd love to help [Company]..."
-                    className="mt-1.5 min-h-0 w-full flex-1 resize-none rounded-xl border border-[#E2E8F0] bg-[#FAF8FF] p-3.5 text-sm leading-relaxed text-[#14092A] focus:border-[#6D28D9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                  <p
+                    id="saved-draft-email-body-label"
+                    className="mb-1.5 block shrink-0 text-xs font-semibold text-[#14092A]"
+                  >
+                    Email Body
+                  </p>
+                  <SavedDraftBodyEditor
+                    key={editingTemplateId ?? "new-saved-draft"}
+                    ref={templateBodyEditorRef}
+                    body={templateBody}
+                    bodyHtml={templateBodyHtml}
+                    resetKey={editingTemplateId ?? "new-saved-draft"}
+                    subject={templateSubject}
+                    category={
+                      templateTag === "Others"
+                        ? customCategory
+                        : templateTag
+                    }
+                    onSubjectChange={(subject) => {
+                      setTemplateSubject(subject);
+                      markTemplateDirty();
+                    }}
+                    onDirty={markTemplateDirty}
                   />
                 </div>
 
@@ -1054,15 +1026,21 @@ export function SavedLibraryTab({
                   <button
                     type="button"
                     onClick={() => setIsTemplateModalOpen(false)}
+                    disabled={isSavingTemplate}
                     className="rounded-xl border border-purple-200 bg-white px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-purple-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
+                    disabled={isSavingTemplate}
                     className="rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-purple-600/20 hover:from-[#4C12C7] hover:to-[#891EEB]"
                   >
-                    {editingTemplateId ? "Save Changes" : "Save to Library"}
+                    {isSavingTemplate
+                      ? "Saving…"
+                      : editingTemplateId
+                        ? "Save Changes"
+                        : "Save to Library"}
                   </button>
                 </div>
               </form>

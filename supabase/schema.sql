@@ -200,6 +200,62 @@ create table if not exists public.campaign_default_attachments (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.campaign_profile_attachments (
+  id uuid primary key default gen_random_uuid(),
+  file_name text not null check (length(file_name) between 1 and 120),
+  content_type text not null check (content_type in ('application/pdf', 'image/jpeg', 'image/png')),
+  file_size integer not null check (file_size between 1 and 5242880),
+  storage_path text not null unique,
+  uploaded_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+insert into public.campaign_profile_attachments (
+  id, file_name, content_type, file_size, storage_path, uploaded_by, updated_at
+)
+select
+  asset_id, file_name, content_type, file_size, storage_path, uploaded_by, updated_at
+from public.campaign_default_attachments
+on conflict (id) do nothing;
+
+delete from public.campaign_default_attachments;
+
+create or replace function public.enforce_campaign_profile_attachment_limits()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  current_count integer;
+  current_size bigint;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('campaign-profile-attachments', 0));
+  select count(*), coalesce(sum(file_size), 0)
+    into current_count, current_size
+    from public.campaign_profile_attachments
+    where id is distinct from new.id;
+
+  if current_count >= 3 then
+    raise exception 'A maximum of 3 company profile attachments is allowed.'
+      using errcode = '23514';
+  end if;
+  if current_size + new.file_size > 10485760 then
+    raise exception 'Company profile attachments cannot exceed 10 MB total.'
+      using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists campaign_profile_attachments_limit
+  on public.campaign_profile_attachments;
+create trigger campaign_profile_attachments_limit
+before insert or update on public.campaign_profile_attachments
+for each row execute function public.enforce_campaign_profile_attachment_limits();
+revoke all on function public.enforce_campaign_profile_attachment_limits() from public, anon, authenticated;
+
 create or replace function public.enforce_draft_attachment_limit()
 returns trigger
 language plpgsql
@@ -242,8 +298,8 @@ begin
   select
     new.id, profile.file_name, profile.content_type, profile.file_size,
     profile.storage_path, profile.uploaded_by, 'campaign_default'
-  from public.campaign_default_attachments profile
-  where profile.id = 1;
+  from public.campaign_profile_attachments profile
+  order by profile.created_at, profile.id;
 
   return new;
 end;
@@ -259,12 +315,29 @@ create table if not exists public.saved_emails (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   tag text not null,
+  lead_source text not null default 'manual',
   subject text not null default '',
   body text not null default '',
+  body_html text not null default '',
   created_by uuid references public.profiles (id) on delete set null,
+  source_type text,
+  source_id text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.saved_emails
+  add column if not exists body_html text not null default '';
+alter table public.saved_emails
+  add column if not exists lead_source text not null default 'manual';
+alter table public.saved_emails
+  add column if not exists source_type text;
+alter table public.saved_emails
+  add column if not exists source_id text;
+
+create unique index if not exists saved_emails_source_unique
+  on public.saved_emails (created_by, source_type, source_id)
+  where source_type is not null and source_id is not null;
 
 -- ─── Send queue and suppression ─────────────────────────────────────────────
 
@@ -470,6 +543,7 @@ alter table public.campaigns enable row level security;
 alter table public.drafts enable row level security;
 alter table public.draft_attachments enable row level security;
 alter table public.campaign_default_attachments enable row level security;
+alter table public.campaign_profile_attachments enable row level security;
 alter table public.saved_emails enable row level security;
 alter table public.queue_items enable row level security;
 alter table public.blocked_contacts enable row level security;
@@ -547,6 +621,12 @@ create policy "campaign_default_attachments_authenticated"
 on public.campaign_default_attachments for all to authenticated
 using (true) with check (true);
 grant select, insert, update, delete on public.campaign_default_attachments to authenticated;
+
+drop policy if exists "campaign_profile_attachments_authenticated" on public.campaign_profile_attachments;
+create policy "campaign_profile_attachments_authenticated"
+on public.campaign_profile_attachments for all to authenticated
+using (true) with check (true);
+grant select, insert, update, delete on public.campaign_profile_attachments to authenticated;
 
 drop policy if exists "saved_emails_authenticated" on public.saved_emails;
 create policy "saved_emails_authenticated"

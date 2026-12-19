@@ -12,8 +12,8 @@ interface QueueTabProps {
   savedEmails: SavedEmailItem[];
   onSend: (id: string) => Promise<{ blocked: boolean; message?: string }>;
   onMoveBack: (item: QueueLogItem) => void;
-  onSaveChanges: (id: string, subject: string, body: string) => void;
-  onSaveToLibrary: (item: SavedEmailItem) => void;
+  onSaveChanges: (id: string, subject: string, body: string) => void | Promise<void>;
+  onSaveToLibrary: (item: SavedEmailItem) => void | Promise<void>;
 }
 
 const BATCH_FILTERS = ["All", "9:00 AM Batch", "1:00 PM Batch", "4:00 PM Batch"];
@@ -149,18 +149,26 @@ export function QueueTab({ logs, savedEmails, onSend, onMoveBack, onSaveChanges,
     attachments: activeQueueItem.attachments,
   } : null;
 
-  const saveQueueDraft = (updates: Partial<DraftItem>) => {
+  const saveQueueDraft = async (updates: Partial<DraftItem>) => {
     if (!activeQueueItem) return;
-    onSaveChanges(activeQueueItem.id, updates.subject ?? activeQueueItem.subject, updates.body ?? activeQueueItem.body ?? "");
+    await onSaveChanges(activeQueueItem.id, updates.subject ?? activeQueueItem.subject, updates.body ?? activeQueueItem.body ?? "");
     setActiveQueueId(null);
   };
 
-  const saveQueueDraftToLibrary = (updates: Partial<DraftItem>) => {
+  const saveQueueDraftToLibrary = async (updates: Partial<DraftItem>) => {
     if (!activeQueueItem) return;
     const subject = updates.subject ?? activeQueueItem.subject;
     const body = updates.body ?? activeQueueItem.body ?? "";
-    onSaveChanges(activeQueueItem.id, subject, body);
-    onSaveToLibrary({ id: `saved-queue-${activeQueueItem.id}`, title: subject, tag: "Website & System Offer", subject, body, createdAt: "Just now" });
+    await onSaveChanges(activeQueueItem.id, subject, body);
+    await onSaveToLibrary({
+      id: `saved-queue-${activeQueueItem.id}`,
+      title: subject,
+      tag: "Website & System Offer",
+      leadSource: "manual",
+      subject,
+      body,
+      createdAt: "Just now",
+    });
   };
 
   return (

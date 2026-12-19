@@ -80,6 +80,11 @@ body {
   color: #475569;
 }
 
+.draft-email-paper {
+  background-color: #ffffff;
+  color: #14092a;
+}
+
 .time-picker-wheel {
   scrollbar-width: none !important;
   -ms-overflow-style: none;
@@ -220,7 +225,8 @@ body[data-owner-theme="dark"] [class~="text-[#4C1D95]"] {
 }
 
 .owner-theme-dark [class*="hover:bg-purple-50"]:hover,
-.owner-theme-dark [class~="hover:bg-purple-100"]:hover {
+.owner-theme-dark [class~="hover:bg-purple-100"]:hover,
+.owner-theme-dark [class~="hover:bg-[#FAF8FF]"]:hover {
   background-color: #39294a !important;
 }
 
@@ -269,6 +275,19 @@ body[data-owner-theme="dark"] .owner-portal-dialog [class~="text-[#64748B]"] {
   color: #b7aac6 !important;
 }
 
+body[data-owner-theme="dark"] .owner-portal-dialog .draft-email-paper [class~="text-[#14092A]"] {
+  color: #14092a !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog .draft-email-paper [class~="text-[#64748B]"],
+body[data-owner-theme="dark"] .owner-portal-dialog .draft-email-paper [class~="text-slate-500"] {
+  color: #64748b !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog .draft-email-paper [class~="text-slate-700"] {
+  color: #334155 !important;
+}
+
 body[data-owner-theme="dark"] .owner-portal-dialog [class~="text-[#4C1D95]"] {
   color: #d9c2ff !important;
 }
@@ -292,4 +311,8 @@ body[data-owner-theme="dark"] .owner-portal-dialog textarea {
   border-color: #453650;
   background-color: #17101f;
   color: #f5effa;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog #gmail-draft-subject {
+  background-color: transparent !important;
 }

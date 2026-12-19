@@ -280,7 +280,7 @@ export async function DELETE(request: Request) {
   if (attachment.source_type === "campaign_default") {
     const [{ data: activeDefault, error: defaultError }, { data: otherReferences, error: referencesError }] =
       await Promise.all([
-        supabase.from("campaign_default_attachments").select("id").eq("storage_path", attachment.storage_path).maybeSingle(),
+        supabase.from("campaign_profile_attachments").select("id").eq("storage_path", attachment.storage_path).maybeSingle(),
         supabase.from("draft_attachments").select("id").eq("storage_path", attachment.storage_path),
       ]);
     if (defaultError || referencesError) {

@@ -157,6 +157,17 @@ export function ProfileTab({ profile, onSave, onSavePhoto, onChangePassword, onT
       } else if (updatedProfile.photoRemoved && profile.photoPath) {
         onActivity?.("Profile photo removed", "The profile photo was removed.");
       }
+      const changedFields = [
+        profile.employeeId !== updatedProfile.employeeId ? "employee ID" : null,
+        profile.phone !== updatedProfile.phone ? "phone number" : null,
+        profile.department !== updatedProfile.department ? "department" : null,
+      ].filter((field): field is string => field !== null);
+      if (changedFields.length > 0) {
+        onActivity?.(
+          "Profile details updated",
+          `Updated ${changedFields.join(", ")}.`
+        );
+      }
       onToast(result.warnings[0] ?? "Profile updated");
     } catch (saveError) {
       onToast(saveError instanceof Error ? saveError.message : "Could not save your profile.");

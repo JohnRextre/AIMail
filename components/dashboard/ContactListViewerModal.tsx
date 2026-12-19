@@ -669,25 +669,20 @@ export function ContactListViewerModal({
               </div>
 
               <div>
-                <label
-                  htmlFor="remove-contact-reason"
-                  className="block text-xs font-semibold text-[#14092A]"
-                >
+                <p className="block text-xs font-semibold text-[#14092A]">
                   Select Reason
-                </label>
-                <select
-                  id="remove-contact-reason"
+                </p>
+                <OwnerSelect<FilteredContactRow["reason"]>
                   value={removeReason}
-                  onChange={(e) =>
-                    setRemoveReason(
-                      e.target.value as FilteredContactRow["reason"]
-                    )
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                >
-                  <option value="Duplicate Email">Duplicate Email</option>
-                  <option value="Unsubscribed">Unsubscribed</option>
-                </select>
+                  options={[
+                    { value: "Duplicate Email", label: "Duplicate Email" },
+                    { value: "Unsubscribed", label: "Unsubscribed" },
+                  ]}
+                  onChange={setRemoveReason}
+                  ariaLabel="Select reason"
+                  containerClassName="mt-1.5 w-full"
+                  portalOptions
+                />
               </div>
 
               <div className="flex justify-end gap-2 border-t border-purple-100 pt-3">

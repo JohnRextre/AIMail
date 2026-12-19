@@ -17,7 +17,7 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_INSTRUCTION_LENGTH = 500;
 const MAX_SUBJECT_LENGTH = 200;
 const MAX_BODY_LENGTH = 12000;
-const MAX_CONTEXT_LENGTH = 2000;
+const MAX_CONTEXT_LENGTH = 12000;
 
 export async function POST(request: Request) {
   const supabase = await createClient();

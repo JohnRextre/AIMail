@@ -1,4 +1,9 @@
 import { AUTO_DISCOVERY_INDUSTRY } from "@/lib/lead-discovery";
+import { DEFAULT_COMPANY_PORTFOLIO_WEBSITE } from "@/lib/campaign-defaults";
+import {
+  DEFAULT_CAMPAIGN_GOAL_OPTIONS,
+  DEFAULT_WRITING_TONE_OPTIONS,
+} from "@/lib/campaign-options";
 
 export type DashboardTab =
   | "dashboard"
@@ -42,6 +47,8 @@ export type SavedEmailTag =
   | "Follow-Up"
   | "Partnership"
   | (string & {});
+
+export type SavedEmailLeadSource = "exa_search" | "manual";
 
 export interface ContactRow {
   id: string;
@@ -98,10 +105,34 @@ export interface DraftItem {
   attachments?: DraftAttachment[];
 }
 
+export const LEAD_DISCOVERY_RESULT_MARKER = "Lead Discovery Result: ";
+
+export interface LeadDiscoveryResultSnapshot {
+  company: string;
+  title: string;
+  sourceUrl: string;
+  officialWebsite: boolean;
+  businessSummary: string | null;
+  productsServices: string[];
+  opportunity: string;
+  location: string | null;
+  contactMethods: string[];
+  businessEmail: string;
+  contactEmail: string | null;
+  emailSource: string | null;
+  phoneNumbers: string[];
+  socialLinks: Array<{ platform: string; url: string }>;
+  contactInfoSource: string | null;
+  observedCapabilities: Array<{ feature: string; evidence: string }>;
+  workflowEvidence?: string;
+  sourceText: string;
+}
+
 export interface SavedEmailItem {
   id: string;
   title: string;
   tag: SavedEmailTag;
+  leadSource: SavedEmailLeadSource;
   subject: string;
   body: string;
   bodyHtml?: string;
@@ -120,17 +151,29 @@ export interface QueueLogItem {
   scheduledBatch: string;
   status: QueueStatus;
   timestamp?: string;
+  sortAt?: string;
   failureReason?: string;
   checkedBy?: string;
   draftId?: string;
   attachments?: DraftAttachment[];
 }
 
+export interface AccountActivity {
+  id: string;
+  action: string;
+  detail: string;
+  time: string;
+  sortAt?: string;
+}
+
 export interface AISettings {
   goal: string;
   tone: string;
+  campaignGoalOptions: string[];
+  writingToneOptions: string[];
   instructions: string;
   companyWebsite: string;
+  companyPortfolioWebsite: string;
   leadDiscoveryRules: string;
   leadDiscoveryEnabled: boolean;
   leadDiscoveryLocation: string;
@@ -353,9 +396,12 @@ export const INITIAL_SAVED_CONTACT_LISTS: SavedContactList[] = [
 export const INITIAL_AI_SETTINGS: AISettings = {
   goal: "Website & Web System Offer",
   tone: "Friendly & Professional",
+  campaignGoalOptions: [...DEFAULT_CAMPAIGN_GOAL_OPTIONS],
+  writingToneOptions: [...DEFAULT_WRITING_TONE_OPTIONS],
   instructions:
     "Introduce FSudoLab, a Bulacan-based web and software development team. Keep it short and ask for a quick chat.",
   companyWebsite: "",
+  companyPortfolioWebsite: DEFAULT_COMPANY_PORTFOLIO_WEBSITE,
   leadDiscoveryRules: "",
   leadDiscoveryEnabled: false,
   leadDiscoveryLocation: "Philippines",
@@ -365,73 +411,6 @@ export const INITIAL_AI_SETTINGS: AISettings = {
   contactsPerBatch: 10,
   sendingTimes: "9:00 AM, 1:00 PM, 4:00 PM",
 };
-
-export const INITIAL_SAVED_EMAILS: SavedEmailItem[] = [
-  {
-    id: "s-1",
-    title: "Custom Website & System Intro",
-    tag: "Website & System Offer",
-    subject: "Custom Website & Software Solutions for Your Business",
-    body: "Hi [Name],\n\nWe're reaching out from FSudoLab, a Bulacan-based software development and web design team. We help businesses grow online through fast, modern, and easy-to-use websites and systems.\n\nWould you like us to build a custom website or web system for your daily operations? Let us know if you'd like to discuss your ideas.\n\nBest,\nFSudoLab Team",
-    createdAt: "Saved by Team",
-  },
-  {
-    id: "s-2",
-    title: "Follow-Up Check-In",
-    tag: "Follow-Up",
-    subject: "Quick follow-up from FSudoLab",
-    body: "Hi [Name],\n\nJust checking in on my earlier note about helping [Company] with a custom website or software tool.\n\nIf now isn't the right time, no problem at all. Otherwise, I'd love to schedule a quick 15-minute chat this week.\n\nBest,\nFSudoLab Team",
-    createdAt: "Saved by Team",
-  },
-  {
-    id: "s-3",
-    title: "Clinic Online Booking Pitch",
-    tag: "Website & System Offer",
-    subject: "Simple Online Appointment System for [Company]",
-    body: "Hi [Name],\n\nWe build clean, mobile-friendly clinic websites with easy online booking so patients can reserve slots without long phone queues.\n\nWould you like to see a quick demo for [Company]?\n\nBest,\nFSudoLab Team",
-    createdAt: "Saved by Team",
-  },
-  {
-    id: "s-4",
-    title: "Retail Store Catalog & Inventory",
-    tag: "Website & System Offer",
-    subject: "Online Product Catalog & Order Tool for [Company]",
-    body: "Hi [Name],\n\nWe help local stores across Bulacan showcase products online and track daily stock in one simple dashboard.\n\nHappy to share a 10-minute walkthrough whenever you're free.\n\nBest,\nFSudoLab Team",
-    createdAt: "Saved by Team",
-  },
-  {
-    id: "s-5",
-    title: "Agency & Local Tech Partnership",
-    tag: "Partnership",
-    subject: "Web & Software Development Partner for [Company]",
-    body: "Hi [Name],\n\nWe're FSudoLab, a dedicated development team in Bulacan. If your team ever needs extra hands for client websites or custom web apps, we'd love to partner up.\n\nOpen to a quick intro call?\n\nBest,\nFSudoLab Team",
-    createdAt: "Saved by Team",
-  },
-  {
-    id: "s-6",
-    title: "Second Follow-Up with Sample Link",
-    tag: "Follow-Up",
-    subject: "Sharing a quick sample for [Company]",
-    body: "Hi [Name],\n\nWanted to share a quick example of a recent website we built for a Bulacan business. Let me know if you'd like something similar for [Company].\n\nBest,\nFSudoLab Team",
-    createdAt: "Saved by Team",
-  },
-  {
-    id: "s-7",
-    title: "Logistics & Fleet Portal Intro",
-    tag: "Website & System Offer",
-    subject: "Simple Dispatch & Delivery Tracker for [Company]",
-    body: "Hi [Name],\n\nWe build easy-to-use web portals for delivery and logistics teams to track trips, drivers, and client updates in real time.\n\nWould you like to chat this week?\n\nBest,\nFSudoLab Team",
-    createdAt: "Saved by Team",
-  },
-  {
-    id: "s-8",
-    title: "Business Association Collaboration",
-    tag: "Partnership",
-    subject: "Collaborating with [Company] on Digital Tools",
-    body: "Hi [Name],\n\nWe'd love to explore partnering with [Company] to help local Bulacan businesses modernize their websites and daily workflows.\n\nLet us know if you're open to a brief coffee chat.\n\nBest,\nFSudoLab Team",
-    createdAt: "Saved by Team",
-  },
-];
 
 // ─── Owner Workspace Types ───────────────────────────────────────────────────
 

@@ -29,7 +29,7 @@ interface DashboardOverviewTabProps {
     updates: Pick<DraftItem, "subject" | "body" | "bodyHtml">,
   ) => Promise<void>;
   onRejectDraft: (id: string) => void;
-  onSaveToLibrary: (draft: DraftItem) => void;
+  onSaveToLibrary: (draft: DraftItem) => void | Promise<void>;
 }
 
 export function DashboardOverviewTab({
@@ -408,9 +408,9 @@ export function DashboardOverviewTab({
             onUpdateDraft(editingDraft.id, updates);
             setEditingDraft(null);
           }}
-          onSaveToLibrary={(updates) => {
+          onSaveToLibrary={async (updates) => {
             onUpdateDraft(editingDraft.id, updates);
-            onSaveToLibrary({ ...editingDraft, ...updates });
+            await onSaveToLibrary({ ...editingDraft, ...updates });
           }}
           onSaveAndApprove={(updates) => {
             onUpdateDraft(editingDraft.id, updates);

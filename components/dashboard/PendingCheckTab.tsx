@@ -1,11 +1,29 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CheckCircle2, Edit3, Search, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useEffect, useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  Edit3,
+  ExternalLink,
+  Globe2,
+  Mail,
+  MapPin,
+  Phone,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { EditDraftModal } from "./EditDraftModal";
 import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import { PaginationFooter } from "./PaginationFooter";
-import type { DraftCategory, DraftItem, SavedEmailItem } from "./types";
+import {
+  LEAD_DISCOVERY_RESULT_MARKER,
+  type DraftCategory,
+  type DraftItem,
+  type LeadDiscoveryResultSnapshot,
+  type SavedEmailItem,
+} from "./types";
 
 interface PendingCheckTabProps {
   drafts: DraftItem[];
@@ -21,7 +39,7 @@ interface PendingCheckTabProps {
   onRejectDraft: (id: string) => void;
   onApproveDrafts: (ids: string[]) => void;
   onRejectDrafts: (ids: string[]) => void;
-  onSaveToLibrary: (draft: DraftItem) => void;
+  onSaveToLibrary: (draft: DraftItem) => void | Promise<void>;
 }
 
 type CategoryFilter = "All" | DraftCategory;
@@ -37,6 +55,79 @@ const SHOW_OPTIONS: OwnerSelectOption<number>[] = [5, 10, 20].map((count) => ({
   value: count,
   label: `Show ${count}`,
 }));
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isSafeHttpsUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function isLeadDiscoverySnapshot(value: unknown): value is LeadDiscoveryResultSnapshot {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.company === "string" &&
+    typeof value.title === "string" &&
+    typeof value.sourceUrl === "string" &&
+    isSafeHttpsUrl(value.sourceUrl) &&
+    typeof value.officialWebsite === "boolean" &&
+    isNullableString(value.businessSummary) &&
+    Array.isArray(value.productsServices) &&
+    value.productsServices.every((item) => typeof item === "string") &&
+    typeof value.opportunity === "string" &&
+    isNullableString(value.location) &&
+    Array.isArray(value.contactMethods) &&
+    value.contactMethods.every((item) => typeof item === "string") &&
+    typeof value.businessEmail === "string" &&
+    isNullableString(value.contactEmail) &&
+    isNullableString(value.emailSource) &&
+    Array.isArray(value.phoneNumbers) &&
+    value.phoneNumbers.every((item) => typeof item === "string") &&
+    Array.isArray(value.socialLinks) &&
+    value.socialLinks.every((item) =>
+      isRecord(item) &&
+      typeof item.platform === "string" &&
+      typeof item.url === "string" &&
+      isSafeHttpsUrl(item.url)
+    ) &&
+    isNullableString(value.contactInfoSource) &&
+    Array.isArray(value.observedCapabilities) &&
+    value.observedCapabilities.every((item) =>
+      isRecord(item) && typeof item.feature === "string" && typeof item.evidence === "string"
+    ) &&
+    (value.workflowEvidence === undefined || typeof value.workflowEvidence === "string") &&
+    typeof value.sourceText === "string"
+  );
+}
+
+function getLeadDiscoverySnapshot(context: string): LeadDiscoveryResultSnapshot | null {
+  const markerIndex = context.indexOf(LEAD_DISCOVERY_RESULT_MARKER);
+  if (markerIndex < 0) return null;
+
+  try {
+    const snapshot: unknown = JSON.parse(
+      context.slice(markerIndex + LEAD_DISCOVERY_RESULT_MARKER.length).trim()
+    );
+    return isLeadDiscoverySnapshot(snapshot) ? snapshot : null;
+  } catch {
+    return null;
+  }
+}
+
+function getLeadDiscoverySource(context: string) {
+  const match = context.match(/(?:^|\n)Source:\s*(https?:\/\/\S+)/i);
+  return match?.[1] ?? null;
+}
 
 export function PendingCheckTab({
   drafts,
@@ -56,6 +147,7 @@ export function PendingCheckTab({
   const [showLimit, setShowLimit] = useState<number>(5);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  const [activeResultDraftId, setActiveResultDraftId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const filteredDrafts = useMemo(() => {
@@ -83,6 +175,26 @@ export function PendingCheckTab({
   const endItem = Math.min(startIndex + visibleDrafts.length, totalItems);
 
   const activeDraft = drafts.find((d) => d.id === activeDraftId) ?? null;
+  const activeResultDraft = drafts.find((d) => d.id === activeResultDraftId) ?? null;
+  const activeResult = activeResultDraft
+    ? getLeadDiscoverySnapshot(activeResultDraft.context)
+    : null;
+  const activeResultSource = activeResult?.sourceUrl
+    ?? (activeResultDraft ? getLeadDiscoverySource(activeResultDraft.context) : null);
+
+  useEffect(() => {
+    if (!activeResultDraft) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setActiveResultDraftId(null);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [activeResultDraft]);
 
   // Keep selectedIds synced with existing drafts
   const validSelectedIds = useMemo(() => {
@@ -129,8 +241,9 @@ export function PendingCheckTab({
             <h2 className="text-xl font-bold text-white">Pending Check</h2>
             <p className="mt-1 text-sm text-purple-200/80">
               Review AI-written drafts in a compact list. Click{" "}
+              <span className="font-semibold text-white">Result</span> to review Lead Discovery evidence,{" "}
               <span className="font-semibold text-white">Check</span> to edit
-              full details or{" "}
+              the draft, or{" "}
               <span className="font-semibold text-white">Approve</span> to queue
               right away.
             </p>
@@ -279,6 +392,7 @@ export function PendingCheckTab({
         <div className="space-y-3">
           {visibleDrafts.map((draft) => {
             const isChecked = selectedSet.has(draft.id);
+            const isLeadDiscoveryDraft = draft.context.startsWith("Lead Discovery:");
             return (
               <div
                 key={draft.id}
@@ -309,9 +423,15 @@ export function PendingCheckTab({
                       <span className="text-xs font-medium text-[#14092A]">
                         &bull; {draft.company}
                       </span>
-                      <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[#6D28D9]">
-                        {draft.context}
-                      </span>
+                      {isLeadDiscoveryDraft ? (
+                        <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[#4C1D95]">
+                          Lead Discovery
+                        </span>
+                      ) : draft.context.trim() ? (
+                        <span className="max-w-full truncate rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[#4C1D95]">
+                          {draft.context}
+                        </span>
+                      ) : null}
                     </div>
                     <p className="truncate text-xs text-[#475569]">
                       <span className="font-semibold text-[#14092A]">
@@ -323,11 +443,21 @@ export function PendingCheckTab({
                 </div>
 
                 {/* Right: Check & Approve Action Buttons */}
-                <div className="flex shrink-0 items-center gap-2 pl-7 sm:pl-0">
+                <div className="flex w-full flex-wrap items-center gap-1.5 pl-7 sm:w-auto sm:gap-2 sm:pl-0">
+                  {isLeadDiscoveryDraft && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveResultDraftId(draft.id)}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-[#4C1D95] transition-colors hover:border-[#6D28D9] hover:bg-purple-50 sm:px-3.5 sm:text-xs"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Result</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setActiveDraftId(draft.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#6D28D9] transition-colors hover:border-[#6D28D9] hover:bg-purple-50"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-[#6D28D9] transition-colors hover:border-[#6D28D9] hover:bg-purple-50 sm:px-3.5 sm:text-xs"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                     <span>Check</span>
@@ -336,7 +466,7 @@ export function PendingCheckTab({
                   <button
                     type="button"
                     onClick={() => onApproveDraft(draft.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-purple-600/20 transition-all duration-200 hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.03] active:scale-[0.98]"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-2.5 py-2 text-[11px] font-semibold text-white shadow-sm shadow-purple-600/20 transition-all duration-200 hover:from-[#4C12C7] hover:to-[#891EEB] hover:scale-[1.03] active:scale-[0.98] sm:px-3.5 sm:text-xs"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     <span>Approve</span>
@@ -374,9 +504,9 @@ export function PendingCheckTab({
             onUpdateDraft(activeDraft.id, updates);
             setActiveDraftId(null);
           }}
-          onSaveToLibrary={(updates) => {
+          onSaveToLibrary={async (updates) => {
             onUpdateDraft(activeDraft.id, updates);
-            onSaveToLibrary({ ...activeDraft, ...updates });
+            await onSaveToLibrary({ ...activeDraft, ...updates });
           }}
           onSaveAndApprove={(updates) => {
             onUpdateDraft(activeDraft.id, updates);
@@ -388,6 +518,220 @@ export function PendingCheckTab({
             setActiveDraftId(null);
           }}
         />
+      )}
+      {activeResultDraft && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[130] bg-slate-950/70 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lead-discovery-result-title"
+            className={`owner-portal-dialog mx-auto flex h-dvh w-full ${
+              activeResult ? "max-w-5xl" : "max-w-2xl"
+            } flex-col overflow-hidden border border-purple-100 bg-white shadow-2xl sm:my-8 sm:h-[calc(100dvh-4rem)] sm:rounded-2xl`}
+          >
+            <header className="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-4 py-4 text-white sm:px-6">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-purple-200">
+                  Exa search result
+                </p>
+                <h2 id="lead-discovery-result-title" className="mt-1 truncate text-lg font-bold">
+                  {activeResult?.company ?? activeResultDraft.company}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveResultDraftId(null)}
+                aria-label="Close lead discovery result"
+                className="shrink-0 rounded-xl p-2 text-purple-200 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+              {activeResult ? (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="space-y-4">
+                    {activeResult.businessSummary && (
+                      <section className="rounded-xl border border-purple-100 bg-white p-4">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-[#4C1D95]">
+                          Business summary
+                        </h3>
+                        <p className="mt-1.5 break-words text-sm leading-relaxed text-[#14092A]">
+                          {activeResult.businessSummary}
+                        </p>
+                      </section>
+                    )}
+
+                    <section className="rounded-xl border border-purple-100 bg-white p-4">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-[#4C1D95]">
+                        Potential service opportunity
+                      </h3>
+                      <p className="mt-1.5 break-words text-sm leading-relaxed text-[#14092A]">
+                        {activeResult.opportunity}
+                      </p>
+                      {activeResult.workflowEvidence && (
+                        <p className="mt-2 border-l-2 border-purple-300 pl-2 text-xs leading-relaxed text-[#475569]">
+                          Source evidence: “{activeResult.workflowEvidence}”
+                        </p>
+                      )}
+                    </section>
+
+                    {activeResult.observedCapabilities.length > 0 && (
+                      <section className="rounded-xl border border-purple-100 bg-white p-4">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-[#4C1D95]">
+                          Existing digital features
+                        </h3>
+                        <ul className="mt-2 space-y-2">
+                          {activeResult.observedCapabilities.map((capability, index) => (
+                            <li key={`${capability.feature}-${index}`}>
+                              <p className="break-words text-sm font-semibold text-[#14092A]">
+                                {capability.feature}
+                              </p>
+                              <p className="mt-0.5 break-words text-xs leading-relaxed text-[#475569]">
+                                {capability.evidence}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+
+                    <details className="group rounded-xl border border-purple-100 bg-purple-50/60">
+                      <summary className="cursor-pointer p-4 text-sm font-semibold text-[#4C1D95]">
+                        View full Exa-indexed source text
+                      </summary>
+                      <p className="whitespace-pre-wrap break-words border-t border-purple-100 px-4 py-3 text-sm leading-relaxed text-[#475569]">
+                        {activeResult.sourceText || "No indexed source text was available."}
+                      </p>
+                    </details>
+                  </div>
+
+                  <div className="space-y-4">
+                    <section className="rounded-xl border border-purple-100 bg-purple-50/60 p-4">
+                      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-[#4C1D95]">
+                        <Globe2 className="h-4 w-4" />
+                        Website and Exa result
+                      </div>
+                      <p className="mt-1 break-words text-sm font-semibold text-[#14092A]">
+                        {activeResult.title}
+                      </p>
+                      <p className="mt-1 text-xs text-[#475569]">
+                        {activeResult.officialWebsite ? "Confirmed as official" : "Official status not confirmed"}
+                      </p>
+                      <a
+                        href={activeResult.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 block break-all text-sm font-medium text-[#4C1D95] underline"
+                      >
+                        {activeResult.sourceUrl}
+                      </a>
+                    </section>
+
+                    {(activeResult.location ||
+                      activeResult.businessEmail ||
+                      activeResult.phoneNumbers.length > 0 ||
+                      activeResult.socialLinks.length > 0 ||
+                      activeResult.contactMethods.length > 0) && (
+                      <section className="rounded-xl border border-purple-100 bg-purple-50/60 p-4">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-[#4C1D95]">
+                          Contact and location
+                        </h3>
+                        <div className="mt-2 space-y-2 text-sm text-[#14092A]">
+                          {activeResult.location && (
+                            <p className="flex items-start gap-2">
+                              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#4C1D95]" />
+                              <span className="break-words">{activeResult.location}</span>
+                            </p>
+                          )}
+                          {activeResult.businessEmail && (
+                            <p className="flex items-start gap-2 break-all">
+                              <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#4C1D95]" />
+                              <a href={`mailto:${activeResult.businessEmail}`} className="hover:underline">
+                                {activeResult.businessEmail}
+                              </a>
+                            </p>
+                          )}
+                          {activeResult.phoneNumbers.map((phone) => (
+                            <p key={phone} className="flex items-start gap-2 break-all">
+                              <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#4C1D95]" />
+                              <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="hover:underline">
+                                {phone}
+                              </a>
+                            </p>
+                          ))}
+                          {activeResult.socialLinks.map((link) => (
+                            <p key={link.url} className="flex items-start gap-2 break-all">
+                              <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-[#4C1D95]" />
+                              <a href={link.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                                {link.platform}: {link.url}
+                              </a>
+                            </p>
+                          ))}
+                          {activeResult.contactMethods.map((method, index) => (
+                            <p key={`${method}-${index}`} className="break-words text-xs text-[#475569]">
+                              {method}
+                            </p>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {activeResult.productsServices.length > 0 && (
+                      <section className="rounded-xl border border-purple-100 bg-white p-4">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-[#4C1D95]">
+                          Products and services
+                        </h3>
+                        <ul className="mt-2 flex flex-wrap gap-2">
+                          {activeResult.productsServices.map((item, index) => (
+                            <li
+                              key={`${item}-${index}`}
+                              className="max-w-full break-words rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs text-[#14092A]"
+                            >
+                              {item}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <section className="space-y-3 rounded-xl border border-purple-100 bg-purple-50/60 p-4">
+                  <p className="text-sm font-semibold text-[#14092A]">
+                    This older Lead Discovery draft was created before detailed search results were saved.
+                    Run a new search and create a new draft to save its full result details here.
+                  </p>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#475569]">
+                    {activeResultDraft.context.split(LEAD_DISCOVERY_RESULT_MARKER)[0].trim()}
+                  </p>
+                  {activeResultSource && (
+                    <a
+                      href={activeResultSource}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block break-all text-sm font-medium text-[#4C1D95] underline"
+                    >
+                      Open Exa source website
+                    </a>
+                  )}
+                </section>
+              )}
+            </div>
+
+            <footer className="flex shrink-0 justify-end border-t border-purple-100 bg-white p-3 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setActiveResultDraftId(null)}
+                className="min-h-10 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-2 text-sm font-semibold text-white"
+              >
+                Close results
+              </button>
+            </footer>
+          </section>
+        </div>,
+        document.body
       )}
     </div>
   );

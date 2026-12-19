@@ -49,7 +49,7 @@ function AccountStatusModal({ user, onClose, onSave }: { user: AdminUserAccount;
   const [status, setStatus] = useState<AdminUserStatus>(currentStatus);
   const [reason, setReason] = useState("");
   const isUnchangedActive = currentStatus === "Active" && status === "Active";
-  return typeof document !== "undefined" ? createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"><button type="button" aria-label="Close status dialog" onClick={onClose} className="absolute inset-0 h-full w-full" /><section className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl"><header className="border-b border-purple-100 bg-purple-50/70 px-5 py-4"><h2 className="text-sm font-bold text-[#14092A]">Update Account Status</h2><p className="mt-1 text-xs text-[#64748B]">{user.name} · {user.email}</p></header><div className="space-y-4 p-5"><label className="block text-xs font-semibold text-[#14092A]">Account Status<select value={status} onChange={(event) => setStatus(event.target.value as AdminUserStatus)} className="mt-1.5 w-full rounded-xl border border-purple-200 bg-white px-3.5 py-2.5 text-sm"><option value="Active">Active</option><option value="Disabled">Inactive</option></select></label><label className="block text-xs font-semibold text-[#14092A]">Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} placeholder="Why are you changing this account's status?" className="mt-1.5 w-full rounded-xl border border-purple-200 bg-white px-3.5 py-2.5 text-sm font-normal outline-none focus:border-[#6D28D9]" /></label>{isUnchangedActive && <p className="text-xs text-[#64748B]">This account is already active.</p>}<div className="flex gap-2 pt-1"><button type="button" onClick={onClose} className="flex-1 rounded-xl border border-purple-200 py-2.5 text-xs font-semibold text-[#475569]">Cancel</button><button type="button" disabled={isUnchangedActive || !reason.trim()} onClick={() => onSave(status, reason.trim())} className="flex-1 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Save Status</button></div></div></section></div>, document.body) : null;
+  return typeof document !== "undefined" ? createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"><button type="button" aria-label="Close status dialog" onClick={onClose} className="absolute inset-0 h-full w-full" /><section className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl"><header className="border-b border-purple-100 bg-purple-50/70 px-5 py-4"><h2 className="text-sm font-bold text-[#14092A]">Update Account Status</h2><p className="mt-1 text-xs text-[#64748B]">{user.name} · {user.email}</p></header><div className="space-y-4 p-5"><label className="block text-xs font-semibold text-[#14092A]">Account Status<OwnerSelect<AdminUserStatus> value={status} options={[{ value: "Active", label: "Active" }, { value: "Disabled", label: "Inactive" }]} onChange={setStatus} ariaLabel="Account status" containerClassName="mt-1.5 w-full" portalOptions /></label><label className="block text-xs font-semibold text-[#14092A]">Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} placeholder="Why are you changing this account's status?" className="mt-1.5 w-full rounded-xl border border-purple-200 bg-white px-3.5 py-2.5 text-sm font-normal outline-none focus:border-[#6D28D9]" /></label>{isUnchangedActive && <p className="text-xs text-[#64748B]">This account is already active.</p>}<div className="flex gap-2 pt-1"><button type="button" onClick={onClose} className="flex-1 rounded-xl border border-purple-200 py-2.5 text-xs font-semibold text-[#475569]">Cancel</button><button type="button" disabled={isUnchangedActive || !reason.trim()} onClick={() => onSave(status, reason.trim())} className="flex-1 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Save Status</button></div></div></section></div>, document.body) : null;
 }
 
 interface UserModalProps {
@@ -145,14 +145,17 @@ function UserAccountModal({ initialUser, onClose, onSave }: UserModalProps) {
             <label className="mb-1.5 block text-xs font-semibold text-[#14092A]">
               Role
             </label>
-            <select
+            <OwnerSelect<AdminUserRole>
               value={role}
-              onChange={(event) => setRole(event.target.value as AdminUserRole)}
-              className="w-full rounded-xl border border-purple-200 bg-white px-3.5 py-2 text-sm text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-            >
-              <option value="Employee">Employee</option>
-              <option value="Owner">Owner</option>
-            </select>
+              options={[
+                { value: "Employee", label: "Employee" },
+                { value: "Owner", label: "Owner" },
+              ]}
+              onChange={setRole}
+              ariaLabel="Role"
+              containerClassName="mt-1.5 w-full"
+              portalOptions
+            />
           </div>
           <p className="-mt-2 text-xs leading-relaxed text-[#64748B]">{initialUser ? (role === "Employee" ? "Sets up campaigns, checks and approves AI drafts, and manages saved drafts and contacts." : "Monitors overall campaign progress, send queues, logs, and unsubscribes on mobile or desktop.") : "They receive an email link and choose their own password. Name, email, and role are set here."}</p>
           <label className="block text-xs font-semibold text-[#14092A]">Company<input value="FSudoLab" readOnly className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-purple-200 bg-slate-50 px-3.5 py-2.5 text-sm font-normal text-[#64748B]" /></label>
