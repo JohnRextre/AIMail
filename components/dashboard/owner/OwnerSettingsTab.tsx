@@ -19,6 +19,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useOwnerTheme } from "../DashboardShell";
+import { OwnerSelect } from "./OwnerSelect";
 
 interface OwnerSettings {
   companyName: string;
@@ -399,11 +400,17 @@ export function OwnerSettingsTab({
             </label>
             <label className="text-sm font-semibold text-[#14092A] sm:col-span-2">
               Preferred sending window
-              <select value={currentSettings.sendingWindow} onChange={(event) => update("sendingWindow", event.target.value)} className={inputClass}>
-                <option>9:00 AM – 5:00 PM</option>
-                <option>8:00 AM – 4:00 PM</option>
-                <option>10:00 AM – 6:00 PM</option>
-              </select>
+              <OwnerSelect<string>
+                value={currentSettings.sendingWindow}
+                options={[
+                  { value: "9:00 AM – 5:00 PM", label: "9:00 AM – 5:00 PM" },
+                  { value: "8:00 AM – 4:00 PM", label: "8:00 AM – 4:00 PM" },
+                  { value: "10:00 AM – 6:00 PM", label: "10:00 AM – 6:00 PM" },
+                ]}
+                onChange={(value) => update("sendingWindow", value)}
+                ariaLabel="Preferred sending window"
+                containerClassName="mt-1.5 w-full"
+              />
             </label>
           </div>
           <p className="mt-4 rounded-xl bg-purple-50 p-3 text-xs leading-relaxed text-[#64748B]">

@@ -15,6 +15,8 @@ interface OwnerSelectProps<Value extends string | number> {
   onChange: (value: Value) => void;
   ariaLabel: string;
   prefix?: string;
+  placeholder?: string;
+  disabled?: boolean;
   containerClassName: string;
   portalOptions?: boolean;
 }
@@ -25,6 +27,8 @@ export function OwnerSelect<Value extends string | number>({
   onChange,
   ariaLabel,
   prefix,
+  placeholder,
+  disabled = false,
   containerClassName,
   portalOptions = false,
 }: OwnerSelectProps<Value>) {
@@ -40,6 +44,8 @@ export function OwnerSelect<Value extends string | number>({
   const menuRef = useRef<HTMLDivElement>(null);
   const optionsId = useId();
   const selectedOption = options.find((option) => option.value === value);
+  const isDisabled = disabled || options.length === 0;
+  const isPlaceholder = !selectedOption && value === "" && Boolean(placeholder);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -100,7 +106,7 @@ export function OwnerSelect<Value extends string | number>({
     };
   }, [isOpen, portalOptions]);
 
-  const optionsMenu = isOpen && (!portalOptions || portalPosition) ? (
+  const optionsMenu = !isDisabled && isOpen && (!portalOptions || portalPosition) ? (
     <div
       ref={menuRef}
       id={optionsId}
@@ -117,9 +123,9 @@ export function OwnerSelect<Value extends string | number>({
         : undefined}
       className={`${
         portalOptions
-          ? "owner-portal-dialog z-[80]"
+          ? "owner-portal-dialog z-[110]"
           : "absolute left-0 top-full z-30 mt-2 w-full sm:left-auto sm:right-0"
-      } max-h-72 overflow-y-auto rounded-2xl border border-purple-100 bg-white p-1.5 shadow-[0_16px_40px_rgba(20,9,42,0.16)]`}
+      } max-h-72 overflow-y-auto rounded-2xl border border-purple-100 bg-white p-2 shadow-[0_12px_30px_rgba(20,9,42,0.14)]`}
     >
       {options.map((option) => {
         const isSelected = value === option.value;
@@ -132,7 +138,7 @@ export function OwnerSelect<Value extends string | number>({
               onChange(option.value);
               setIsOpen(false);
             }}
-            className={`flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm transition-colors ${
+            className={`flex min-h-12 w-full items-center gap-2 rounded-xl px-3.5 text-left text-[15px] transition-colors ${
               isSelected
                 ? "bg-purple-50 font-semibold text-[#4C1D95]"
                 : "text-[#14092A] hover:bg-purple-50"
@@ -152,19 +158,22 @@ export function OwnerSelect<Value extends string | number>({
         ref={buttonRef}
         type="button"
         aria-label={ariaLabel}
-        aria-expanded={isOpen}
+        aria-expanded={isOpen && !isDisabled}
         aria-controls={optionsId}
+        disabled={isDisabled}
         onClick={() => {
           setPortalPosition(null);
           setIsOpen((open) => !open);
         }}
-        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 text-sm text-[#14092A] shadow-sm transition focus:outline-none focus:ring-2 focus:ring-purple-500/20 ${
-          isOpen ? "border-[#6D28D9]" : "border-purple-200"
+        className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border bg-white px-4 text-sm text-[#14092A] shadow-none transition focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-60 ${
+          isOpen ? "border-blue-500" : "border-[#D8E1EC]"
         }`}
       >
         <span className="flex min-w-0 items-center gap-1.5 truncate">
           {prefix && <span className="shrink-0 text-[#64748B]">{prefix}</span>}
-          <span className="truncate font-semibold">{selectedOption?.label ?? value}</span>
+          <span className={`truncate ${isPlaceholder ? "font-normal text-[#64748B]" : "font-medium"}`}>
+            {selectedOption?.label ?? (value === "" ? placeholder ?? "" : value)}
+          </span>
         </span>
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-[#64748B] transition-transform ${

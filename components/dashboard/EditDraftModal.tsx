@@ -9,6 +9,7 @@ import {
   MAX_DRAFT_ATTACHMENT_SIZE,
   isAllowedAttachment,
 } from "@/lib/campaign-defaults";
+import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 import {
   AlignCenter,
   AlignLeft,
@@ -31,13 +32,31 @@ import {
   Printer,
   Redo2,
   RemoveFormatting,
+  Send,
   Sparkles,
   Trash2,
   Underline,
   Undo2,
   X,
 } from "lucide-react";
-import type { DraftAttachment, DraftItem, SavedEmailItem } from "./types";
+import type {
+  ContactRow,
+  DraftAttachment,
+  DraftItem,
+  SavedEmailItem,
+} from "./types";
+
+function replaceRecipientFields(
+  value: string,
+  name: string,
+  company: string,
+  email: string
+) {
+  return value
+    .replaceAll("[Name]", name || "[Name]")
+    .replaceAll("[Company]", company || "[Company]")
+    .replaceAll("[Email]", email || "[Email]");
+}
 
 function safeHttpsUrl(value: string) {
   try {
@@ -49,7 +68,7 @@ function safeHttpsUrl(value: string) {
   }
 }
 
-function renderEditableBody(editor: HTMLDivElement, body: string, bodyHtml = "") {
+export function renderEditableBody(editor: HTMLDivElement, body: string, bodyHtml = "") {
   renderEditableHtml(editor, body, bodyHtml);
 }
 
@@ -66,7 +85,7 @@ function isSafeColor(value: string) {
   return colorProbe.style.color || null;
 }
 
-function sanitizeRichTextHTML(value: string) {
+export function sanitizeRichTextHTML(value: string) {
   const parsed = new DOMParser().parseFromString(value, "text/html");
   const output = document.createElement("div");
   const allowedTags = new Set([
@@ -161,7 +180,7 @@ function renderEditableHtml(editor: HTMLDivElement, body: string, bodyHtml: stri
   });
 }
 
-function extractBodyText(editor: HTMLDivElement) {
+export function extractBodyText(editor: HTMLDivElement) {
   const clone = editor.cloneNode(true) as HTMLDivElement;
   clone.querySelectorAll("a").forEach((link) => {
     const label = link.textContent?.trim() ?? "";
@@ -174,7 +193,7 @@ function extractBodyText(editor: HTMLDivElement) {
   return clone.innerText;
 }
 
-function extractBodyHTML(editor: HTMLDivElement) {
+export function extractBodyHTML(editor: HTMLDivElement) {
   return sanitizeRichTextHTML(editor.innerHTML);
 }
 
@@ -300,14 +319,14 @@ const GMAIL_COLOR_ROWS = [
   ["#85200C", "#990000", "#B45F06", "#BF9000", "#38761D", "#134F5C", "#1155CC", "#0B5394", "#351C75", "#741B47"],
 ];
 
-interface ColorPaletteSectionProps {
+export interface ColorPaletteSectionProps {
   label: string;
   value: string;
   allowNoColor?: boolean;
   onChange: (value: string) => void;
 }
 
-function ColorPaletteSection({
+export function ColorPaletteSection({
   label,
   value,
   allowNoColor = false,
@@ -366,13 +385,16 @@ function ColorPaletteSection({
 interface EditDraftModalProps {
   draft: DraftItem;
   savedEmails: SavedEmailItem[];
+  campaignContacts?: ContactRow[];
+  campaignTemplate?: SavedEmailItem;
   attachmentsAvailable?: boolean;
   richTextAvailable?: boolean;
-  mode?: "pending" | "queue";
+  mode?: "pending" | "queue" | "campaign";
   onAutosave?: (updates: Pick<DraftItem, "subject" | "body" | "bodyHtml">) => Promise<void>;
-  onSaveAndClose: (updates: Partial<DraftItem>) => void;
-  onSaveToLibrary: (updates: Partial<DraftItem>) => void;
-  onSaveAndApprove: (updates: Partial<DraftItem>) => void;
+  onSaveAndClose: (updates: Partial<DraftItem>) => void | Promise<void>;
+  onSaveToLibrary?: (updates: Partial<DraftItem>) => void | Promise<void>;
+  onSaveAndApprove: (updates: Partial<DraftItem>, attachments?: File[]) => void | Promise<void>;
+  onSendManually?: (updates: Partial<DraftItem>) => void | Promise<void>;
   onReject: () => void;
   onMoveBack?: () => void;
 }
@@ -380,6 +402,8 @@ interface EditDraftModalProps {
 export function EditDraftModal({
   draft,
   savedEmails,
+  campaignContacts = [],
+  campaignTemplate,
   attachmentsAvailable = true,
   richTextAvailable = true,
   mode = "pending",
@@ -387,10 +411,18 @@ export function EditDraftModal({
   onSaveAndClose,
   onSaveToLibrary,
   onSaveAndApprove,
+  onSendManually,
   onReject,
   onMoveBack,
 }: EditDraftModalProps) {
   const [subject, setSubject] = useState(draft.subject);
+  const [campaignContactId, setCampaignContactId] = useState(
+    campaignContacts.find((contact) => contact.email === draft.email)?.id ?? "custom"
+  );
+  const [campaignRecipientName, setCampaignRecipientName] = useState(draft.name);
+  const [campaignRecipientCompany, setCampaignRecipientCompany] = useState(draft.company);
+  const [campaignRecipientEmail, setCampaignRecipientEmail] = useState(draft.email);
+  const [campaignError, setCampaignError] = useState<string | null>(null);
   const [fontFamily, setFontFamily] = useState("Sans Serif");
   const [fontSize, setFontSize] = useState("3");
   const [textAlignment, setTextAlignment] = useState("justifyLeft");
@@ -398,6 +430,7 @@ export function EditDraftModal({
   const [backgroundColor, setBackgroundColor] = useState("transparent");
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [attachments, setAttachments] = useState<DraftAttachment[]>(draft.attachments ?? []);
+  const [campaignAttachmentFiles, setCampaignAttachmentFiles] = useState<File[]>([]);
   const [previewAttachment, setPreviewAttachment] = useState<DraftAttachment | null>(null);
   const [recipientPreview, setRecipientPreview] = useState<{
     subject: string;
@@ -422,6 +455,10 @@ export function EditDraftModal({
   const [autosaveStatus, setAutosaveStatus] = useState<"saved" | "unsaved" | "saving" | "error">("saved");
   const [autosaveError, setAutosaveError] = useState<string | null>(null);
   const [isSavingAction, setIsSavingAction] = useState(false);
+  const [saveActionFeedback, setSaveActionFeedback] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const backdropPointerDownRef = useRef(false);
   const linkUrlInputRef = useRef<HTMLInputElement | null>(null);
@@ -618,10 +655,20 @@ export function EditDraftModal({
   const getBodyHtml = () => (
     editorRef.current ? extractBodyHTML(editorRef.current) : draft.bodyHtml ?? ""
   );
-  const resolveMergeFields = (value: string) => value
-    .replaceAll("[Name]", draft.name)
-    .replaceAll("[Company]", draft.company)
-    .replaceAll("[Email]", draft.email);
+  const previewRecipientName =
+    mode === "campaign" ? campaignRecipientName.trim() : draft.name.trim();
+  const previewRecipientEmail =
+    mode === "campaign" ? campaignRecipientEmail.trim() : draft.email.trim();
+  const previewRecipient = previewRecipientEmail
+    ? `${previewRecipientName ? `${previewRecipientName} ` : ""}<${previewRecipientEmail}>`
+    : previewRecipientName || "(No recipient email)";
+  const resolveMergeFields = (value: string) =>
+    replaceRecipientFields(
+      value,
+      mode === "campaign" ? campaignRecipientName : draft.name,
+      mode === "campaign" ? campaignRecipientCompany : draft.company,
+      mode === "campaign" ? campaignRecipientEmail : draft.email
+    );
   const openRecipientPreview = () => {
     setRecipientPreview({
       subject: resolveMergeFields(subject),
@@ -634,6 +681,13 @@ export function EditDraftModal({
     body: resolveMergeFields(getBodyText()),
     bodyHtml: resolveMergeFields(getBodyHtml()),
     attachments,
+    ...(mode === "campaign"
+      ? {
+          name: campaignRecipientName,
+          email: campaignRecipientEmail,
+          company: campaignRecipientCompany,
+        }
+      : {}),
   });
   const getLibraryUpdates = () => ({
     subject,
@@ -648,6 +702,56 @@ export function EditDraftModal({
   });
   const getAutosaveSnapshot = (updates: Pick<DraftItem, "subject" | "body" | "bodyHtml">) =>
     JSON.stringify(updates);
+  const handleCampaignContactChange = (contactId: string) => {
+    setCampaignContactId(contactId);
+    setCampaignError(null);
+
+    const contact = campaignContacts.find((item) => item.id === contactId);
+    const name = contact?.name ?? "";
+    const company = contact?.company ?? "";
+    const email = contact?.email ?? "";
+    setCampaignRecipientName(name);
+    setCampaignRecipientCompany(company);
+    setCampaignRecipientEmail(email);
+
+    if (!campaignTemplate) return;
+    const nextSubject = replaceRecipientFields(
+      campaignTemplate.subject,
+      name,
+      company,
+      email
+    );
+    setSubject(nextSubject);
+    const body = replaceRecipientFields(
+      campaignTemplate.body,
+      name,
+      company,
+      email
+    );
+    const bodyHtml = replaceRecipientFields(
+      campaignTemplate.bodyHtml ?? "",
+      name,
+      company,
+      email
+    );
+    if (editorRef.current) renderEditableBody(editorRef.current, body, bodyHtml);
+    scheduleAutosave(nextSubject);
+  };
+  const validateCampaign = () => {
+    if (
+      !campaignRecipientName.trim() ||
+      !campaignRecipientEmail.trim() ||
+      !subject.trim() ||
+      !getBodyText().trim()
+    ) {
+      setCampaignError(
+        "Fill in recipient name, email, subject, and message before continuing."
+      );
+      return false;
+    }
+    setCampaignError(null);
+    return true;
+  };
   const persistAutosave = (
     updates: Pick<DraftItem, "subject" | "body" | "bodyHtml">,
     snapshot: string,
@@ -671,7 +775,11 @@ export function EditDraftModal({
     return save;
   };
   const scheduleAutosave = (subjectValue = subject) => {
-    if (!autosaveCallbackRef.current) return;
+    setSaveActionFeedback(null);
+    if (!autosaveCallbackRef.current) {
+      setAutosaveStatus("unsaved");
+      return;
+    }
     const updates = getAutosaveUpdates(subjectValue);
     const snapshot = getAutosaveSnapshot(updates);
     if (snapshot === lastSavedSnapshotRef.current && autosavePendingCountRef.current === 0) {
@@ -735,25 +843,86 @@ export function EditDraftModal({
   const retryAutosave = () => {
     void flushAutosave().catch(() => undefined);
   };
-  const runSaveAction = async (action: () => void) => {
+  const runSaveAction = async (
+    action: () => void | Promise<void>,
+    successMessage?: string
+  ) => {
     if (isAttachmentActionPending || isSavingAction) return;
     setIsSavingAction(true);
+    setSaveActionFeedback(null);
     try {
       await flushAutosave();
-      action();
-    } catch {
-      return;
+      await action();
+      if (successMessage) {
+        setSaveActionFeedback({ tone: "success", message: successMessage });
+      }
+    } catch (error) {
+      setSaveActionFeedback({
+        tone: "error",
+        message:
+          error instanceof Error ? error.message : "Could not save this draft.",
+      });
     } finally {
       setIsSavingAction(false);
     }
   };
   const totalAttachmentSize = attachments.reduce((total, item) => total + item.fileSize, 0);
+  const stagedAttachmentSize = campaignAttachmentFiles.reduce(
+    (total, file) => total + file.size,
+    0
+  );
+  const attachmentCount =
+    attachments.length + (mode === "campaign" ? campaignAttachmentFiles.length : 0);
+  const combinedAttachmentSize =
+    totalAttachmentSize + (mode === "campaign" ? stagedAttachmentSize : 0);
+  const campaignContactOptions: OwnerSelectOption<string>[] = [
+    ...campaignContacts.map((contact) => ({
+      value: contact.id,
+      label: contact.company
+        ? `${contact.name} — ${contact.company}`
+        : contact.name,
+    })),
+    { value: "custom", label: "Custom Recipient" },
+  ];
   const isAttachmentActionPending = isUploadingAttachments || removingAttachmentId !== null;
   const ActiveAlignmentIcon =
     TEXT_ALIGNMENT_OPTIONS.find((option) => option.value === textAlignment)?.Icon ?? AlignLeft;
-  const handleSaveAndClose = () => runSaveAction(() => onSaveAndClose(getUpdates()));
-  const handleSaveToLibrary = () => runSaveAction(() => onSaveToLibrary(getLibraryUpdates()));
-  const handleSaveAndApprove = () => runSaveAction(() => onSaveAndApprove(getUpdates()));
+  const handleSaveAndClose = () =>
+    runSaveAction(() => onSaveAndClose(getUpdates()), "All changes saved.");
+  const handleSaveToLibrary = () => {
+    if (!onSaveToLibrary) return;
+    return runSaveAction(
+      () => onSaveToLibrary(getLibraryUpdates()),
+      "This draft is in your Saved Drafts."
+    );
+  };
+  const handleSaveAndApprove = () => {
+    if (mode === "campaign" && !validateCampaign()) return;
+    return runSaveAction(() =>
+      onSaveAndApprove(
+        getUpdates(),
+        mode === "campaign" ? campaignAttachmentFiles : undefined
+      ),
+      mode === "campaign" ? "All changes saved to Pending Check." : "All changes saved."
+    );
+  };
+  const handleSendManually = () => {
+    if (!validateCampaign()) return;
+    if (campaignAttachmentFiles.length > 0) {
+      setCampaignError(
+        "Manual send does not support attachments yet. Save this draft to Pending Check to keep the files."
+      );
+      return;
+    }
+    if (!onSendManually) {
+      setCampaignError("Manual sending is unavailable.");
+      return;
+    }
+    return runSaveAction(
+      () => onSendManually(getUpdates()),
+      "Marked as sent manually."
+    );
+  };
 
   const openLinkForm = () => {
     const selection = window.getSelection();
@@ -805,19 +974,22 @@ export function EditDraftModal({
       ) {
         const selectedText = range.toString().trim();
         const customLabel = linkText.trim();
-        existingLink.href = href;
-        existingLink.target = "_blank";
-        existingLink.rel = "noopener noreferrer";
-        existingLink.className = "text-[#6D28D9] underline";
+        const updatedLink = existingLink.cloneNode(true) as HTMLAnchorElement;
+        updatedLink.href = href;
+        updatedLink.target = "_blank";
+        updatedLink.rel = "noopener noreferrer";
+        updatedLink.className = "text-[#6D28D9] underline";
         if (customLabel && customLabel !== selectedText) {
-          existingLink.textContent = customLabel;
+          updatedLink.textContent = customLabel;
         }
-        range.setStartAfter(existingLink);
-        range.collapse(true);
         const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
+        const linkRange = document.createRange();
+        linkRange.selectNode(existingLink);
         editor.focus();
+        selection?.removeAllRanges();
+        selection?.addRange(linkRange);
+        document.execCommand("insertHTML", false, updatedLink.outerHTML);
+        captureEditorSelection();
         scheduleAutosave();
         setLinkFormOpen(false);
         setLinkError(null);
@@ -829,20 +1001,18 @@ export function EditDraftModal({
     }
 
     const label = linkText.trim() || range.toString().trim() || new URL(href).hostname;
-    range.deleteContents();
     const link = document.createElement("a");
     link.href = href;
     link.textContent = label;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.className = "text-[#6D28D9] underline";
-    range.insertNode(link);
-    range.setStartAfter(link);
-    range.collapse(true);
     const selection = window.getSelection();
+    editor.focus();
     selection?.removeAllRanges();
     selection?.addRange(range);
-    editor.focus();
+    document.execCommand("insertHTML", false, link.outerHTML);
+    captureEditorSelection();
     scheduleAutosave();
     setLinkFormOpen(false);
     setLinkError(null);
@@ -857,6 +1027,30 @@ export function EditDraftModal({
     if (files.length === 0) return;
 
     setAttachmentError(null);
+    if (mode === "campaign") {
+      let currentSize =
+        totalAttachmentSize +
+        campaignAttachmentFiles.reduce((total, file) => total + file.size, 0);
+      try {
+        for (const file of files) {
+          if (!isAllowedAttachment(file.name, file.type)) {
+            throw new Error("Attach a PDF, JPG, or PNG file.");
+          }
+          if (file.size < 1 || file.size > MAX_ATTACHMENT_FILE_SIZE) {
+            throw new Error("Each attachment must be 5 MB or smaller.");
+          }
+          if (currentSize + file.size > MAX_DRAFT_ATTACHMENT_SIZE) {
+            throw new Error("Attachments for this draft cannot exceed 10 MB total.");
+          }
+          currentSize += file.size;
+        }
+        setCampaignAttachmentFiles((current) => [...current, ...files]);
+      } catch (error) {
+        setAttachmentError(error instanceof Error ? error.message : "Could not add the attachment.");
+      }
+      return;
+    }
+
     setIsUploadingAttachments(true);
     let currentAttachments = attachments;
     let currentSize = totalAttachmentSize;
@@ -950,18 +1144,11 @@ export function EditDraftModal({
   };
 
   const handleImportSaved = (item: SavedEmailItem) => {
-    const personalizedSubject = item.subject
-      .replaceAll("[Name]", draft.name)
-      .replaceAll("[Company]", draft.company)
-      .replaceAll("[Email]", draft.email);
-    const personalizedBody = item.body
-      .replaceAll("[Name]", draft.name)
-      .replaceAll("[Company]", draft.company)
-      .replaceAll("[Email]", draft.email);
+    const personalizedSubject = resolveMergeFields(item.subject);
+    const personalizedBody = resolveMergeFields(item.body);
     const personalizedBodyHtml = item.bodyHtml
-      ?.replaceAll("[Name]", draft.name)
-      .replaceAll("[Company]", draft.company)
-      .replaceAll("[Email]", draft.email);
+      ? resolveMergeFields(item.bodyHtml)
+      : undefined;
     setSubject(personalizedSubject);
     if (editorRef.current) {
       renderEditableBody(editorRef.current, personalizedBody, personalizedBodyHtml ?? "");
@@ -987,8 +1174,8 @@ export function EditDraftModal({
           instruction,
           subject,
           body: getBodyText(),
-          name: draft.name,
-          company: draft.company,
+          name: mode === "campaign" ? campaignRecipientName : draft.name,
+          company: mode === "campaign" ? campaignRecipientCompany : draft.company,
           context: draft.context,
         }),
       });
@@ -1046,7 +1233,9 @@ export function EditDraftModal({
     const main = printDocument.createElement("main");
     const recipient = printDocument.createElement("p");
     recipient.className = "recipient";
-    recipient.textContent = `To: ${draft.name} <${draft.email}>`;
+    recipient.textContent = `To: ${
+      mode === "campaign" ? campaignRecipientName : draft.name
+    } <${mode === "campaign" ? campaignRecipientEmail : draft.email}>`;
     const heading = printDocument.createElement("h1");
     heading.textContent = subject.trim() || "(No subject)";
     const message = printDocument.createElement("div");
@@ -1084,25 +1273,48 @@ export function EditDraftModal({
         <div className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-3 py-3.5 text-white sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="truncate text-xs font-bold sm:text-sm">
-              Edit Draft &mdash; {draft.name}
+              {mode === "campaign"
+                ? "Use Draft in Campaign"
+                : `Edit Draft — ${draft.name}`}
             </span>
-            <span className="hidden rounded-full bg-purple-500/25 px-2.5 py-0.5 text-[11px] font-medium text-purple-200 lg:inline-block">
-              {draft.company}
+            <span
+              title={mode === "campaign" ? campaignTemplate?.title : draft.company}
+              className="hidden max-w-64 truncate rounded-full bg-purple-500/25 px-2.5 py-0.5 text-[11px] font-medium text-purple-200 lg:inline-block"
+            >
+              {mode === "campaign" ? campaignTemplate?.title : draft.company}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {onAutosave && (
+            {(onAutosave || mode === "campaign" || mode === "queue") && (
               <span
                 role="status"
                 aria-live="polite"
-                className={`hidden text-[10px] sm:inline ${
-                  autosaveStatus === "error" ? "text-rose-200" : "text-purple-200"
+                className={`max-w-[120px] truncate text-[9px] sm:max-w-none sm:text-[10px] ${
+                  autosaveStatus === "error" || saveActionFeedback?.tone === "error"
+                    ? "text-rose-200"
+                    : "text-purple-200"
                 }`}
               >
-                {autosaveStatus === "saving" && "Saving…"}
-                {autosaveStatus === "unsaved" && "Unsaved changes"}
-                {autosaveStatus === "saved" && "All changes saved"}
-                {autosaveStatus === "error" && "Save failed"}
+                {onAutosave ? (
+                  saveActionFeedback?.tone === "error" ? (
+                    "Save failed"
+                  ) : (
+                    <>
+                      {autosaveStatus === "saving" && "Saving…"}
+                      {autosaveStatus === "unsaved" && "Unsaved changes"}
+                      {autosaveStatus === "saved" && "All changes saved"}
+                      {autosaveStatus === "error" && "Save failed"}
+                    </>
+                  )
+                ) : saveActionFeedback?.tone === "success" ? (
+                  saveActionFeedback.message
+                ) : saveActionFeedback?.tone === "error" ? (
+                  "Save failed"
+                ) : mode === "queue" && autosaveStatus === "saved" ? (
+                  "All changes saved"
+                ) : (
+                  "Unsaved changes"
+                )}
               </span>
             )}
             <button
@@ -1122,23 +1334,86 @@ export function EditDraftModal({
         <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-purple-100 px-3 py-2.5 text-xs sm:px-5">
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <span className="w-8 shrink-0 font-semibold text-[#475569]">To</span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-[#14092A]">
-                {draft.name} &lt;{draft.email}&gt;
-              </p>
-              {draft.context && (
-                <p
-                  title={draft.context}
-                  className="mt-1 max-w-full truncate rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] sm:max-w-[480px]"
-                >
-                  {draft.context}
+            {mode === "campaign" ? (
+              <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 min-[480px]:grid-cols-2 lg:grid-cols-4">
+                <div className="min-w-0 text-[10px] font-semibold text-[#475569]">
+                  <span className="mb-1 block">Contact</span>
+                  <OwnerSelect
+                    value={campaignContactId}
+                    options={campaignContactOptions}
+                    onChange={handleCampaignContactChange}
+                    ariaLabel="Choose a contact or custom recipient"
+                    containerClassName="w-full min-w-0"
+                    portalOptions
+                  />
+                </div>
+                <label className="min-w-0 text-[10px] font-semibold text-[#475569]">
+                  Recipient Name
+                  <input
+                    type="text"
+                    value={campaignRecipientName}
+                    onChange={(event) => {
+                      setCampaignRecipientName(event.target.value);
+                      setCampaignError(null);
+                      scheduleAutosave();
+                    }}
+                    placeholder="Recipient name"
+                    className="mt-1 block w-full rounded-lg border border-purple-100 bg-[#FAF8FF] px-2.5 py-2 text-xs font-medium text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                  />
+                </label>
+                <label className="min-w-0 text-[10px] font-semibold text-[#475569]">
+                  Company
+                  <input
+                    type="text"
+                    value={campaignRecipientCompany}
+                    onChange={(event) => {
+                      setCampaignRecipientCompany(event.target.value);
+                      setCampaignError(null);
+                      scheduleAutosave();
+                    }}
+                    placeholder="Company name"
+                    className="mt-1 block w-full rounded-lg border border-purple-100 bg-[#FAF8FF] px-2.5 py-2 text-xs font-medium text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                  />
+                </label>
+                <label className="min-w-0 text-[10px] font-semibold text-[#475569]">
+                  Email Address
+                  <input
+                    type="email"
+                    value={campaignRecipientEmail}
+                    onChange={(event) => {
+                      setCampaignRecipientEmail(event.target.value);
+                      setCampaignError(null);
+                      scheduleAutosave();
+                    }}
+                    placeholder="name@example.com"
+                    className="mt-1 block w-full rounded-lg border border-purple-100 bg-[#FAF8FF] px-2.5 py-2 text-xs font-medium text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-[#14092A]">
+                  {draft.name} &lt;{draft.email}&gt;
                 </p>
-              )}
-            </div>
-
+                {draft.context && (
+                  <p
+                    title={
+                      draft.context.startsWith("Lead Discovery:")
+                        ? "Lead Discovery result details are available from the Pending Check list."
+                        : draft.context
+                    }
+                    className="mt-1 max-w-full truncate rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] sm:max-w-[480px]"
+                  >
+                    {draft.context.startsWith("Lead Discovery:")
+                      ? "Lead Discovery result saved"
+                      : draft.context}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="relative">
+          {mode !== "campaign" && <div className="relative">
             <button
               type="button"
               onClick={() => setLibraryOpen((prev) => !prev)}
@@ -1184,8 +1459,16 @@ export function EditDraftModal({
                 </div>
               </div>
             )}
-          </div>
+          </div>}
         </div>
+        {campaignError && (
+          <p
+            role="alert"
+            className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-xs text-rose-800"
+          >
+            {campaignError}
+          </p>
+        )}
 
         {/* Subject Row */}
         <div className="flex shrink-0 items-center gap-2.5 border-b border-purple-100 px-3 py-2.5 text-xs sm:px-5">
@@ -1248,9 +1531,11 @@ export function EditDraftModal({
             }}
             className="draft-rich-text-editor min-h-40 flex-grow shrink-0 px-4 py-4 text-[15px] leading-7 text-[#14092A] focus:outline-none sm:px-5 sm:text-base"
           />
-          {(attachments.length > 0 || attachmentError || (mode === "pending" && !attachmentsAvailable)) && (
+          {(attachmentCount > 0 ||
+            attachmentError ||
+            ((mode === "pending" || mode === "campaign") && !attachmentsAvailable)) && (
             <div className="border-t border-purple-100 bg-[#FAF8FF] px-4 py-3 sm:px-5">
-              {attachments.length > 0 && (
+              {attachmentCount > 0 && (
                 <>
                   <ul className="flex flex-wrap gap-2">
                     {attachments.map((attachment) => (
@@ -1297,15 +1582,48 @@ export function EditDraftModal({
                         )}
                       </li>
                     ))}
+                    {mode === "campaign" &&
+                      campaignAttachmentFiles.map((file, index) => (
+                        <li
+                          key={`${file.name}-${file.lastModified}-${file.size}-${index}`}
+                          className="flex max-w-full items-center gap-2 rounded-lg border border-purple-100 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                          <span className="min-w-0 truncate font-medium text-[#14092A]">
+                            {file.name}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-[#64748B]">
+                            {formatFileSize(file.size)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCampaignAttachmentFiles((current) =>
+                                current.filter((_, fileIndex) => fileIndex !== index)
+                              )
+                            }
+                            aria-label={`Remove ${file.name}`}
+                            title={`Remove ${file.name}`}
+                            className="shrink-0 rounded p-1 text-red-600 hover:bg-red-50"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </li>
+                      ))}
                   </ul>
                   <p className="mt-1.5 text-[10px] text-[#64748B]">
-                    {attachments.length} file{attachments.length === 1 ? "" : "s"} · {formatFileSize(totalAttachmentSize)} used
+                    {attachmentCount} file{attachmentCount === 1 ? "" : "s"} · {formatFileSize(combinedAttachmentSize)} used
                   </p>
                 </>
               )}
-              {mode === "pending" && !attachmentsAvailable && (
+              {(mode === "pending" || mode === "campaign") && !attachmentsAvailable && (
                 <p role="alert" className="text-xs font-medium text-amber-800">
                   Run <code>supabase/draft-attachments.sql</code> in Supabase to enable private file storage.
+                </p>
+              )}
+              {mode === "campaign" && campaignAttachmentFiles.length > 0 && (
+                <p className="mt-1 text-[10px] text-[#64748B]">
+                  Files will be saved with the draft in Pending Check. Manual send does not support attachments yet.
                 </p>
               )}
               {attachmentError && (
@@ -1410,6 +1728,28 @@ export function EditDraftModal({
 
             <span className="mx-1 h-4 w-px bg-purple-200" />
 
+            {[
+              { label: "Bold", command: "bold", Icon: Bold },
+              { label: "Italic", command: "italic", Icon: Italic },
+              { label: "Underline", command: "underline", Icon: Underline },
+              { label: "Bulleted list", command: "insertUnorderedList", Icon: List },
+              { label: "Numbered list", command: "insertOrderedList", Icon: ListOrdered },
+            ].map(({ label, command, Icon }) => (
+              <button
+                key={label}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => exec(command)}
+                title={label}
+                aria-label={label}
+                className="rounded-lg p-1.5 text-[#475569] transition-colors hover:bg-purple-100 hover:text-[#6D28D9]"
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            ))}
+
+            <span className="mx-1 h-4 w-px bg-purple-200" />
+
             <button
               type="button"
               onMouseDown={(event) => event.preventDefault()}
@@ -1428,7 +1768,7 @@ export function EditDraftModal({
               Aa
             </button>
 
-            {mode === "pending" && (
+            {mode !== "queue" && (
               <button
                 type="button"
                 onMouseDown={(event) => event.preventDefault()}
@@ -1442,7 +1782,7 @@ export function EditDraftModal({
               </button>
             )}
 
-            {mode === "pending" && (
+            {(mode === "pending" || mode === "campaign") && (
               <label
                 title={!attachmentsAvailable ? "Storage unavailable" : isUploadingAttachments ? "Uploading..." : "Attach files"}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[#475569] transition-colors hover:bg-purple-100 hover:text-[#6D28D9] ${
@@ -1490,7 +1830,7 @@ export function EditDraftModal({
                   aria-label="More draft options"
                   className="owner-portal-dialog absolute bottom-full right-0 z-40 mb-2 w-52 overflow-hidden rounded-xl border border-purple-200 bg-white p-1 shadow-xl"
                 >
-                  {mode === "pending" && (
+                  {mode !== "queue" && (
                     <>
                       <p className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
                         Merge fields
@@ -1561,7 +1901,6 @@ export function EditDraftModal({
                     exec("fontSize", value);
                   }}
                 />
-                <span className="mx-1 h-5 w-px bg-purple-200" />
                 {[
                   { label: "Bold", command: "bold", Icon: Bold },
                   { label: "Italic", command: "italic", Icon: Italic },
@@ -1579,6 +1918,7 @@ export function EditDraftModal({
                     <Icon className="h-4 w-4" />
                   </button>
                 ))}
+                <span className="mx-1 h-5 w-px bg-purple-200" />
                 <div ref={formatMenuRef} className="contents">
                   <div className="relative">
                     <button
@@ -1708,52 +2048,107 @@ export function EditDraftModal({
           )}
 
           {/* Bottom Action Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+          {mode === "campaign" ? (
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
-                disabled={isAttachmentActionPending || isSavingAction}
-                onClick={() => void (
-                  mode === "queue"
-                    ? handleSaveAndClose()
-                    : handleSaveAndApprove()
-                )}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-2.5 text-xs font-semibold !text-white shadow-md shadow-purple-600/20 transition-opacity hover:opacity-95"
+                disabled={isSavingAction}
+                onClick={() => void handleSaveAndClose()}
+                className="w-full rounded-xl border border-purple-200 bg-white px-4 py-2.5 text-xs font-semibold text-[#475569] transition-colors hover:bg-purple-50 hover:text-[#14092A] disabled:opacity-50 sm:w-auto"
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {mode === "queue" ? "Save" : "Save & Approve"}
+                Cancel
               </button>
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                <button
+                  type="button"
+                  disabled={isSavingAction}
+                  onClick={() => void handleSaveAndApprove()}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-purple-200 bg-white px-4 py-2.5 text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-purple-50 disabled:cursor-wait disabled:opacity-60 sm:w-auto"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Save to Pending Check
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingAction}
+                  onClick={() => void handleSendManually()}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-purple-600/25 transition-all hover:opacity-95 disabled:cursor-wait disabled:opacity-60 sm:w-auto"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Send Manually Now
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isAttachmentActionPending || isSavingAction}
+                  onClick={() => void (
+                    mode === "queue"
+                      ? handleSaveAndClose()
+                      : handleSaveAndApprove()
+                  )}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] px-5 py-2.5 text-xs font-semibold !text-white shadow-md shadow-purple-600/20 transition-opacity hover:opacity-95"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {mode === "queue" ? "Save" : "Save & Approve"}
+                </button>
+                {onSaveToLibrary && (
+                  <button
+                    type="button"
+                    disabled={isAttachmentActionPending || isSavingAction}
+                    onClick={() => void handleSaveToLibrary()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-4 py-2.5 text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-purple-50"
+                  >
+                    {saveActionFeedback?.tone === "success" ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <BookmarkPlus className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {saveActionFeedback?.tone === "success"
+                        ? "Saved to Library"
+                        : "Save to Library"}
+                    </span>
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
-                disabled={isAttachmentActionPending || isSavingAction}
-                onClick={() => void handleSaveToLibrary()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-4 py-2.5 text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-purple-50"
+                onClick={mode === "queue" ? onMoveBack : onReject}
+                className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-4 py-2.5 text-xs font-semibold transition-colors ${
+                  mode === "queue"
+                    ? "border-purple-200 text-[#6D28D9] hover:bg-purple-50"
+                    : "border-red-200 text-red-600 hover:bg-red-50"
+                }`}
               >
-                <BookmarkPlus className="h-3.5 w-3.5" />
-                <span>Save to Library</span>
+                {mode === "queue" ? (
+                  <Undo2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>{mode === "queue" ? "Move Back to Pending" : "Reject"}</span>
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={mode === "queue" ? onMoveBack : onReject}
-              className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-4 py-2.5 text-xs font-semibold transition-colors ${
-                mode === "queue"
-                  ? "border-purple-200 text-[#6D28D9] hover:bg-purple-50"
-                  : "border-red-200 text-red-600 hover:bg-red-50"
+          )}
+          {saveActionFeedback && (
+            <p
+              role={saveActionFeedback.tone === "error" ? "alert" : "status"}
+              className={`text-xs font-medium ${
+                saveActionFeedback.tone === "error"
+                  ? "text-red-700"
+                  : "text-emerald-700"
               }`}
             >
-              {mode === "queue" ? (
-                <Undo2 className="h-3.5 w-3.5" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5" />
-              )}
-              <span>{mode === "queue" ? "Move Back to Pending" : "Reject"}</span>
-            </button>
-          </div>
+              {saveActionFeedback.message}
+            </p>
+          )}
         </div>
 
-        {linkFormOpen && mode === "pending" && (
+        {linkFormOpen && mode !== "queue" && (
           <div
             className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4"
             onClick={(event) => {
@@ -1854,7 +2249,7 @@ export function EditDraftModal({
               role="dialog"
               aria-modal="true"
               aria-labelledby="recipient-preview-title"
-              className="flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl"
+              className="owner-portal-dialog flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-2xl"
             >
               <div className="flex shrink-0 items-center justify-between gap-3 border-b border-purple-100 px-4 py-3 sm:px-6">
                 <h2 id="recipient-preview-title" className="text-sm font-bold text-[#14092A]">
@@ -1870,23 +2265,26 @@ export function EditDraftModal({
                 </button>
               </div>
               <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
-                <dl className="space-y-2 border-b border-slate-100 pb-4 text-xs">
+                <div className="draft-email-paper rounded-xl border border-slate-200 p-4 sm:p-6">
+                  <dl className="space-y-2 border-b border-slate-200 pb-4 text-xs">
                   <div className="flex gap-2">
-                    <dt className="w-12 shrink-0 text-slate-500">From</dt>
-                    <dd className="text-slate-800">hello@fsudolab.com</dd>
+                    <dt className="w-12 shrink-0 text-[#64748B]">From</dt>
+                    <dd className="text-[#14092A]">hello@fsudolab.com</dd>
                   </div>
                   <div className="flex gap-2">
-                    <dt className="w-12 shrink-0 text-slate-500">To</dt>
-                    <dd className="break-all text-slate-800">{draft.name} &lt;{draft.email}&gt;</dd>
+                    <dt className="w-12 shrink-0 text-[#64748B]">To</dt>
+                    <dd className="break-all text-[#14092A]">
+                      {previewRecipient}
+                    </dd>
                   </div>
                   <div className="flex gap-2">
-                    <dt className="w-12 shrink-0 text-slate-500">Subject</dt>
-                    <dd className="break-words font-semibold text-slate-900">
+                    <dt className="w-12 shrink-0 text-[#64748B]">Subject</dt>
+                    <dd className="break-words font-semibold text-[#14092A]">
                       {recipientPreview.subject || "(No subject)"}
                     </dd>
                   </div>
                 </dl>
-                <div className="draft-email-preview py-5 text-sm leading-7 text-slate-800">
+                <div className="draft-email-preview py-5 text-sm leading-7 text-[#14092A]">
                   {recipientPreview.bodyHtml.trim() ? (
                     <div
                       dangerouslySetInnerHTML={{
@@ -1897,10 +2295,10 @@ export function EditDraftModal({
                     <p className="whitespace-pre-wrap">{recipientPreview.bodyText}</p>
                   )}
                 </div>
-                {attachments.length > 0 && (
-                  <div className="border-t border-slate-100 pt-4">
+                {attachmentCount > 0 && (
+                  <div className="border-t border-slate-200 pt-4">
                     <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      Attachments ({attachments.length})
+                      Attachments ({attachmentCount})
                     </p>
                     <ul className="space-y-1">
                       {attachments.map((attachment) => (
@@ -1910,9 +2308,21 @@ export function EditDraftModal({
                           <span className="shrink-0 text-slate-400">{formatFileSize(attachment.fileSize)}</span>
                         </li>
                       ))}
+                      {mode === "campaign" &&
+                        campaignAttachmentFiles.map((file, index) => (
+                          <li
+                            key={`${file.name}-${file.lastModified}-${file.size}-${index}`}
+                            className="flex items-center gap-2 text-xs text-[#475569]"
+                          >
+                            <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                            <span className="break-all">{file.name}</span>
+                            <span className="shrink-0 text-[#64748B]">{formatFileSize(file.size)}</span>
+                          </li>
+                        ))}
                     </ul>
                   </div>
                 )}
+              </div>
               </div>
             </section>
           </div>

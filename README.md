@@ -6,7 +6,7 @@ AIMail is an internal web app for company email outreach. Saved campaign setting
 
 1. **Configure Campaign & AI Setup.** Save the shared campaign goal, tone, instructions, and sending schedule. Personal presets can be loaded without applying them to the workspace until settings are saved.
 2. **Find businesses.** Use Lead Discovery to review search results and create individual drafts, or enable scheduled discovery to create the configured one-to-five drafts per day for review.
-3. **Pending Check.** Every new draft lands in Pending Check. An employee reads it, edits it if needed, and approves or removes it. Nothing is sent from this step.
+3. **Pending Check.** Every new draft lands in Pending Check. Lead Discovery drafts have a **Result** button that opens the saved Exa details and source text for review; older drafts created before result snapshots were added may show only their original source context. An employee reads the draft, edits it if needed, and approves or removes it. Nothing is sent from this step.
 4. **Send Queue.** An approved draft moves into the Send Queue and waits for its scheduled batch.
 5. **Email delivery.** A mail provider is not connected yet. Send Queue actions are currently UI-only and do not deliver email.
 
@@ -21,7 +21,8 @@ Queued drafts can be moved back to Pending Check for another review.
 | Pending Check | Employee review before sending. |
 | Send Queue | Approved emails waiting for their schedule. |
 | Saved Library | Upload and manage optional contact lists alongside saved drafts. |
-| Activity Logs and Reports | What was approved, queued, sent, or failed. |
+| Settings | Manage selectable campaign goals and writing tones, saved draft categories, sign-off, and reminders. |
+| Activity Logs and Reports | A single timeline for Lead Discovery searches, account changes, and email activity. View details shows event-specific information; scheduled batches appear only for email/queue records. |
 
 ## What changed from the old documentation
 
@@ -53,7 +54,7 @@ Run `supabase/profile-storage.sql` in the Supabase SQL Editor. It adds the optio
 
 In Pending Check, employees can insert HTTPS links, use `[Name]`, `[Company]`, and `[Email]` merge fields, and print a draft. Formatting controls are grouped under **Aa**. Merge fields resolve to the draft recipient when saved or approved. Attachments are stored privately in Supabase Storage and support PDF, JPG, and PNG files up to 5 MB each and 10 MB per draft. These files remain part of the draft; they are not sent.
 
-Saved AI Campaign also supports a shared company website and one default company profile file. The website is given to AI as campaign context and added to new draft bodies; the uploaded profile is attached to each new draft. Existing drafts are not changed, and employees can add or remove attachments on individual drafts.
+Saved AI Campaign also supports shared company and portfolio websites, plus default company profile attachments. Both websites are given to AI as campaign context and added to new draft bodies so recipients can learn about the company and review its work; uploaded profiles are attached to each new draft. Existing drafts are not changed, and employees can add or remove attachments on individual drafts.
 
 Run `supabase/draft-attachments.sql` in the Supabase SQL Editor after `supabase/schema.sql`. It creates the attachment metadata table, private bucket, and access policies. Apply it to the active Supabase project before uploading; otherwise Storage will reject uploads with a row-level security error. The script is safe to rerun after policy updates.
 
@@ -62,9 +63,9 @@ Run `supabase/draft-attachments.sql` in the Supabase SQL Editor after `supabase/
 
 Set `EXA_API_KEY` and `GEMINI_API_KEY` in the server-side `.env` file. `GEMINI_MODEL` is optional and defaults to `gemini-3.5-flash-lite`. Restart the dev server after changing environment variables. Exa currently advertises $10 in monthly Starter credits with no payment method required; verify its [current pricing](https://exa.ai/pricing) before use.
 
-Lead Discovery uses up to 4,000 characters of Exa-indexed website text per result as Gemini's evidence. Full details include an AI business summary, products and services, website status, location, contact methods, and existing digital features such as online ordering. The original indexed text is available through **View full indexed page text**. Gemini follows the campaign goal, tone, instructions, and optional Lead Discovery AI Rules, but does not receive or generate email addresses. The app surfaces shared role inboxes and addresses found near contact details only when Gemini classifies the result as the business's own site. Employees can edit the recipient address in the draft preview; verify both the address and source before saving.
+Lead Discovery uses up to 4,000 characters of Exa-indexed website text per result as Gemini's evidence. Full details include an AI business summary, products and services, website status, location, contact methods, and existing digital features such as online ordering. The original indexed text is available through **View full indexed page text**. Gemini follows the campaign goal, tone, instructions, and optional Lead Discovery AI Rules, but does not receive or generate email addresses or phone numbers. When a result confirmed as the business's own website is missing an email, phone number, or social link in the initial search result, Exa Contents checks the homepage and common contact-page URLs using the existing `EXA_API_KEY`; Wix subsite paths are included. These additional lookups may use Exa credits. The app surfaces shared role inboxes (such as `info@`, `sales@`, or `contact@`), addresses found near contact details (including public Gmail addresses), context-matched phone numbers, and recognized social profile links only for confirmed official websites. Employees can edit the recipient address in the draft preview; verify contact details and sources before saving.
 
-Industry search defaults to Gemini choosing a sector from the search phrase, and also supports suggested categories and custom values. If an industry-focused search returns no usable pages, Lead Discovery retries once without the industry constraint and clearly labels the broadened results.
+Industry search defaults to Gemini choosing a sector from the search phrase, and also supports suggested categories and custom values. **Let AI search for you** asks Gemini to choose a short, 2-5 word query based on the saved campaign goal and instructions. It favors signals of manual or limited workflows (for example, clinic phone appointments) over broad searches such as "clinic online booking", which can surface booking vendors and platforms. AI results must have an exact source quote supporting a missing or specifically limited workflow; results with functional or unclear workflows are excluded. The quote is shown with the opportunity so employees can verify it. If no prospects appear in the first search, AI tries one different segment (and a different industry when industry is Automatic). That retry may use additional Exa and Gemini requests. Manual **Search businesses** remains available with the user's own keyword. The search uses the existing broader-search fallback when an industry-focused query returns no usable pages.
 
 ### Optional daily discovery
 

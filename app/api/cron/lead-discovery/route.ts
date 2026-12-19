@@ -58,6 +58,7 @@ function getCampaignSettings(value: AISettings) {
     tone: value.tone,
     instructions: value.instructions,
     companyWebsite: value.companyWebsite ?? "",
+    companyPortfolioWebsite: value.companyPortfolioWebsite ?? "",
     leadDiscoveryRules: value.leadDiscoveryRules,
   };
 }

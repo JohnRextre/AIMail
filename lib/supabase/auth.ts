@@ -194,7 +194,6 @@ export async function updateEmployeeProfilePhoto(file: File) {
   const photoError = signedUrlError ? `Could not display the saved profile photo: ${signedUrlError.message}` : null;
   if (photoError) warnings.push(photoError);
   return { photo: signedPhoto?.signedUrl ?? null, photoPath, photoError, warnings };
-  };
 }
 
 export async function signOut() {

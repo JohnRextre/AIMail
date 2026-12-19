@@ -1,6 +1,8 @@
 export const DRAFT_ATTACHMENT_BUCKET = "draft-attachments";
 export const CAMPAIGN_PROFILE_FOLDER = "campaign-defaults";
+export const DEFAULT_COMPANY_PORTFOLIO_WEBSITE = "https://portfolio.fsudolab.com/";
 export const MAX_ATTACHMENT_FILE_SIZE = 5 * 1024 * 1024;
+export const MAX_COMPANY_PROFILE_ATTACHMENTS = 3;
 export const MAX_DRAFT_ATTACHMENT_SIZE = 10 * 1024 * 1024;
 
 const ALLOWED_ATTACHMENT_TYPES: Record<string, string[]> = {
@@ -19,13 +21,15 @@ export function normalizeHttpsWebsite(value: string) {
   }
 }
 
-export function appendCompanyWebsite(body: string, website: string) {
+export function appendCompanyLinks(body: string, website: string, portfolioWebsite: string) {
   const text = body.trim();
-  if (!website || text.toLowerCase().includes(website.toLowerCase())) {
-    return text.slice(0, 4000);
-  }
+  const links = [
+    { label: "Learn more about us", url: website },
+    { label: "View our portfolio", url: portfolioWebsite },
+  ].filter(({ url }) => url && !text.toLowerCase().includes(url.toLowerCase()));
+  if (links.length === 0) return text.slice(0, 4000);
 
-  const addition = `${text ? "\n\n" : ""}Learn more about us: ${website}`;
+  const addition = `${text ? "\n\n" : ""}${links.map(({ label, url }) => `${label}: ${url}`).join("\n")}`;
   const maxExistingLength = Math.max(0, 4000 - addition.length);
   return `${text.slice(0, maxExistingLength).trimEnd()}${addition}`.slice(0, 4000);
 }

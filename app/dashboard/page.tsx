@@ -31,7 +31,7 @@ import { QueueTab } from "@/components/dashboard/QueueTab";
 import { LeadDiscoveryTab } from "@/components/dashboard/LeadDiscoveryTab";
 import { SettingsTab } from "@/components/dashboard/SettingsTab";
 import { ProfileTab, type EmployeeProfile } from "@/components/dashboard/ProfileTab";
-import type { AccountActivity } from "@/components/dashboard/SettingsTab";
+import type { AccountActivity } from "@/components/dashboard/types";
 import { ReportsTab } from "@/components/dashboard/ReportsTab";
 import { OwnerOverviewTab } from "@/components/dashboard/owner/OwnerOverviewTab";
 import { OwnerCampaignsTab } from "@/components/dashboard/owner/OwnerCampaignsTab";
@@ -53,7 +53,6 @@ import { AdminProfileTab, type AdminProfileData } from "@/components/dashboard/a
 import {
   INITIAL_ADMIN_RULES,
   INITIAL_AI_SETTINGS,
-  INITIAL_SAVED_EMAILS,
   OWNER_CAMPAIGNS,
   SAMPLE_CONTACTS,
   SAMPLE_FILTERED_CONTACTS,
@@ -65,6 +64,7 @@ import {
   type CampaignPreset,
   type ContactRow,
   type DashboardTab,
+  type DraftAttachment,
   type CompanyProfileAttachment,
   type DraftItem,
   type FilteredContactRow,
@@ -73,6 +73,7 @@ import {
   type SavedContactList,
   type SavedEmailItem,
 } from "@/components/dashboard/types";
+import { normalizeCampaignOptions } from "@/lib/campaign-options";
 import {
   loadSignedInProfile,
   signOut,
@@ -101,6 +102,29 @@ import {
   restoreFilteredContact,
   updateListContact,
 } from "@/lib/supabase/contact-lists";
+import {
+  createQueueLogs,
+  deleteQueueLog,
+  fetchAccountActivity,
+  fetchQueueLogs,
+  recordAccountActivity,
+  updateQueueLogContent,
+  updateQueueLogStatus,
+} from "@/lib/supabase/activity";
+import {
+  createSavedEmail,
+  deleteSavedEmail,
+  fetchSavedEmails,
+  saveSavedEmailOnce,
+  updateSavedEmail,
+} from "@/lib/supabase/saved-emails";
+import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
+import {
+  DRAFT_ATTACHMENT_BUCKET,
+  MAX_ATTACHMENT_FILE_SIZE,
+  MAX_DRAFT_ATTACHMENT_SIZE,
+  isAllowedAttachment,
+} from "@/lib/campaign-defaults";
 
 function useDashboardTab<T extends string>(defaultTab: T, tabs: readonly T[]) {
   const router = useRouter();
@@ -398,10 +422,10 @@ function EmployeeDashboardContent({
   const [drafts, setDrafts] = useState<DraftItem[]>([]);
   const [attachmentsAvailable, setAttachmentsAvailable] = useState(true);
   const [richTextAvailable, setRichTextAvailable] = useState(true);
-  const [companyProfile, setCompanyProfile] = useState<CompanyProfileAttachment | null>(null);
-  const [companyProfileAvailable, setCompanyProfileAvailable] = useState(true);
-  const [savedEmails, setSavedEmails] =
-    useState<SavedEmailItem[]>(INITIAL_SAVED_EMAILS);
+  const [companyProfiles, setCompanyProfiles] = useState<CompanyProfileAttachment[]>([]);
+  const [companyProfilesAvailable, setCompanyProfilesAvailable] = useState(true);
+  const [savedEmails, setSavedEmails] = useState<SavedEmailItem[]>([]);
+  const [savedEmailsLoading, setSavedEmailsLoading] = useState(true);
   const [emailCategories, setEmailCategories] = useState<string[]>([
     "Website & System Offer",
     "Follow-Up",
@@ -425,7 +449,11 @@ function EmployeeDashboardContent({
   const settingsAreDirty = JSON.stringify(settings) !== savedSettingsSnapshot;
   const handleUpdateSettings = (nextSettings: AISettings) => {
     settingsTouched.current = true;
-    setSettings(nextSettings);
+    setSettings({
+      ...nextSettings,
+      companyPortfolioWebsite:
+        nextSettings.companyPortfolioWebsite ?? INITIAL_AI_SETTINGS.companyPortfolioWebsite,
+    });
   };
 
   useEffect(() => {
@@ -449,7 +477,6 @@ function EmployeeDashboardContent({
     };
     void loadContactListState();
     fetchCampaignPresets().then((presets) => { if (active) setCampaignPresets(presets); }).catch((error: Error) => { if (active) showToast(error.message); }).finally(() => { if (active) setCampaignPresetsLoading(false); });
-      });
     fetch("/api/lead-discovery/settings")
       .then(async (response) => {
         const data = await response.json() as {
@@ -462,18 +489,53 @@ function EmployeeDashboardContent({
           timeZone?: string;
           dailyLimit?: number;
           updatedAt?: string | null;
-          companyProfile?: CompanyProfileAttachment | null;
-          companyProfileAvailable?: boolean;
+          companyProfiles?: CompanyProfileAttachment[];
+          companyProfilesAvailable?: boolean;
         };
         if (!response.ok) throw new Error(data.error || "Could not load Lead Discovery settings.");
         if (!active) return;
         const aiSettings = data.aiSettings ?? {};
-        const requestedDraftCount = aiSettings.draftCount ?? data.dailyLimit ?? INITIAL_AI_SETTINGS.draftCount;
-        const loadedSettings: AISettings = { ...INITIAL_AI_SETTINGS, ...aiSettings, draftCount: Number.isInteger(requestedDraftCount) ? Math.min(5, Math.max(1, requestedDraftCount)) : INITIAL_AI_SETTINGS.draftCount, leadDiscoveryEnabled: data.enabled ?? INITIAL_AI_SETTINGS.leadDiscoveryEnabled, leadDiscoveryLocation: data.location ?? INITIAL_AI_SETTINGS.leadDiscoveryLocation, leadDiscoveryIndustry: data.industry ?? INITIAL_AI_SETTINGS.leadDiscoveryIndustry, leadDiscoveryTimezone: data.timeZone ?? INITIAL_AI_SETTINGS.leadDiscoveryTimezone };
-        const persistedSettings = { ...loadedSettings, draftCount: Math.min(5, Math.max(1, data.dailyLimit ?? INITIAL_AI_SETTINGS.draftCount)) };
+        const requestedDraftCount =
+          aiSettings.draftCount ?? data.dailyLimit ?? INITIAL_AI_SETTINGS.draftCount;
+        const loadedSettings: AISettings = {
+          ...INITIAL_AI_SETTINGS,
+          ...aiSettings,
+          campaignGoalOptions: normalizeCampaignOptions(
+            aiSettings.campaignGoalOptions,
+            INITIAL_AI_SETTINGS.campaignGoalOptions,
+            typeof aiSettings.goal === "string"
+              ? aiSettings.goal
+              : INITIAL_AI_SETTINGS.goal
+          ),
+          writingToneOptions: normalizeCampaignOptions(
+            aiSettings.writingToneOptions,
+            INITIAL_AI_SETTINGS.writingToneOptions,
+            typeof aiSettings.tone === "string"
+              ? aiSettings.tone
+              : INITIAL_AI_SETTINGS.tone
+          ),
+          companyPortfolioWebsite:
+            typeof aiSettings.companyPortfolioWebsite === "string"
+              ? aiSettings.companyPortfolioWebsite
+              : INITIAL_AI_SETTINGS.companyPortfolioWebsite,
+          draftCount: Number.isInteger(requestedDraftCount)
+            ? Math.min(5, Math.max(1, requestedDraftCount))
+            : INITIAL_AI_SETTINGS.draftCount,
+          leadDiscoveryEnabled: data.enabled ?? INITIAL_AI_SETTINGS.leadDiscoveryEnabled,
+          leadDiscoveryLocation: data.location ?? INITIAL_AI_SETTINGS.leadDiscoveryLocation,
+          leadDiscoveryIndustry: data.industry ?? INITIAL_AI_SETTINGS.leadDiscoveryIndustry,
+          leadDiscoveryTimezone: data.timeZone ?? INITIAL_AI_SETTINGS.leadDiscoveryTimezone,
+        };
+        const persistedSettings = {
+          ...loadedSettings,
+          draftCount: Math.min(
+            5,
+            Math.max(1, data.dailyLimit ?? INITIAL_AI_SETTINGS.draftCount)
+          ),
+        };
         if (!settingsTouched.current) setSettings(loadedSettings);
-        setCompanyProfile(data.companyProfile ?? null);
-        setCompanyProfileAvailable(data.companyProfileAvailable !== false);
+        setCompanyProfiles(data.companyProfiles ?? []);
+        setCompanyProfilesAvailable(data.companyProfilesAvailable !== false);
         setSavedSettingsSnapshot(JSON.stringify(persistedSettings));
         setHasSavedSettings(data.hasSavedSettings === true);
         setSettingsLastSavedAt(data.hasSavedSettings ? data.updatedAt ?? null : null);
@@ -511,11 +573,70 @@ function EmployeeDashboardContent({
     };
   }, [activeTab]);
 
-  const recordActivity = (action: string, detail: string) => {
-    setAccountActivity((previous) => [
-      { id: `activity-${Date.now()}`, action, detail, time: "Just now" },
-      ...previous,
-    ]);
+  useEffect(() => {
+    let active = true;
+    fetchSavedEmails()
+      .then((emails) => {
+        if (active) {
+          setSavedEmails((previous) => {
+            const existingIds = new Set(previous.map((email) => email.id));
+            return [...previous, ...emails.filter((email) => !existingIds.has(email.id))];
+          });
+        }
+      })
+      .catch((loadError: Error) => {
+        if (active) showToast(loadError.message);
+      })
+      .finally(() => {
+        if (active) setSavedEmailsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchQueueLogs()
+      .then((logs) => {
+        if (active) {
+          setQueueLogs((previous) => {
+            const existingIds = new Set(previous.map((log) => log.id));
+            return [...previous, ...logs.filter((log) => !existingIds.has(log.id))];
+          });
+        }
+      })
+      .catch((loadError: Error) => {
+        if (active) showToast(loadError.message);
+      });
+    fetchAccountActivity()
+      .then((activity) => {
+        if (active) {
+          setAccountActivity((previous) => {
+            const existingIds = new Set(previous.map((event) => event.id));
+            return [...previous, ...activity.filter((event) => !existingIds.has(event.id))];
+          });
+        }
+      })
+      .catch((loadError: Error) => {
+        if (active) showToast(loadError.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const recordActivity = async (action: string, detail: string) => {
+    try {
+      const activity = await recordAccountActivity(action, detail);
+      setAccountActivity((previous) => [activity, ...previous]);
+    } catch (activityError) {
+      const message = activityError instanceof Error
+        ? activityError.message
+        : "Could not record this account event.";
+      console.error("Could not save account activity.", activityError);
+      showToast(message);
+    }
   };
 
   const handleSaveEmployeeProfile = async (nextProfile: EmployeeProfile) => {
@@ -594,6 +715,10 @@ function EmployeeDashboardContent({
       setSavedContactLists((prev) => [newList, ...prev.filter((item) => item.id !== newList.id)]);
       setActiveContactListName(cleanName);
       setActiveContactListId(newList.id);
+      await recordActivity(
+        "Contact list saved",
+        `Saved "${cleanName}" with ${contacts.length} contacts.`
+      );
       try {
         await saveSelectedContactListId(newList.id);
         showToast(`Contact list saved and remembered for next time.`);
@@ -608,6 +733,7 @@ function EmployeeDashboardContent({
   const handleDeleteSavedContactList = async (id: string) => {
     try {
       await deleteSavedContactList(id);
+      const deletedList = savedContactLists.find((list) => list.id === id);
       setSavedContactLists((prev) => prev.filter((item) => item.id !== id));
       if (activeContactListId === id) {
         setActiveContactListId(null);
@@ -616,6 +742,10 @@ function EmployeeDashboardContent({
         setFilteredContacts([]);
         void saveSelectedContactListId(null).catch((saveError: Error) => showToast(saveError.message));
       }
+      await recordActivity(
+        "Contact list deleted",
+        deletedList ? `Deleted "${deletedList.name}".` : "Deleted a saved contact list."
+      );
       showToast("Deleted saved contact list.");
     } catch (deleteError) {
       showToast(deleteError instanceof Error ? deleteError.message : "Could not delete the contact list.");
@@ -634,6 +764,10 @@ function EmployeeDashboardContent({
       if (existing && activeContactListName === existing.name) {
         setActiveContactListName(trimmed);
       }
+      await recordActivity(
+        "Contact list renamed",
+        existing ? `Renamed "${existing.name}" to "${trimmed}".` : `Renamed a contact list to "${trimmed}".`
+      );
       showToast(`Renamed list to "${trimmed}".`);
     } catch (renameError) {
       showToast(renameError instanceof Error ? renameError.message : "Could not rename the contact list.");
@@ -766,6 +900,9 @@ function EmployeeDashboardContent({
       }
     } catch (deleteError) {
       showToast(deleteError instanceof Error ? deleteError.message : "Could not delete the filtered contact.");
+    }
+  };
+
   const persistLeadDiscoverySettings = async (settingsToSave: AISettings) => {
     const response = await fetch("/api/lead-discovery/settings", {
       method: "PUT",
@@ -786,8 +923,15 @@ function EmployeeDashboardContent({
       setHasSavedSettings(true);
       setSettingsLastSavedAt(updatedAt);
       showToast("Campaign settings saved.");
-    } catch (error) { showToast(error instanceof Error ? error.message : "Could not save campaign settings."); }
-    finally { setSettingsSaving(false); }
+      await recordActivity(
+        "Campaign settings updated",
+        "Saved campaign and outreach preferences."
+      );
+    } catch (saveError) {
+      showToast(saveError instanceof Error ? saveError.message : "Could not save campaign settings.");
+    } finally {
+      setSettingsSaving(false);
+    }
   };
 
   const handleSaveCampaignPreset = async (name: string) => {
@@ -806,15 +950,70 @@ function EmployeeDashboardContent({
   };
   const handleLoadCampaignPreset = (preset: CampaignPreset) => {
     settingsTouched.current = true;
-    setSettings({ ...INITIAL_AI_SETTINGS, ...preset.settings, draftCount: Math.min(5, Math.max(1, preset.settings.draftCount)) });
+    const presetSettings = {
+      ...INITIAL_AI_SETTINGS,
+      ...preset.settings,
+      companyPortfolioWebsite:
+        preset.settings.companyPortfolioWebsite ?? INITIAL_AI_SETTINGS.companyPortfolioWebsite,
+      draftCount: Math.min(5, Math.max(1, preset.settings.draftCount)),
+    };
+    setSettings({
+      ...presetSettings,
+      campaignGoalOptions: normalizeCampaignOptions(
+        presetSettings.campaignGoalOptions,
+        INITIAL_AI_SETTINGS.campaignGoalOptions,
+        presetSettings.goal
+      ),
+      writingToneOptions: normalizeCampaignOptions(
+        presetSettings.writingToneOptions,
+        INITIAL_AI_SETTINGS.writingToneOptions,
+        presetSettings.tone
+      ),
+    });
     showToast(`Loaded "${preset.name}". Save campaign settings to apply it to the workspace.`);
   };
-  const handleGenerateCampaignPreview = async (previewSettings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyWebsite">) => {
-    const response = await fetch("/api/campaigns/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ settings: previewSettings }) });
-    const data = await response.json() as { error?: string; subject?: string; body?: string };
-    if (!response.ok) throw new Error(data.error || "Could not generate the campaign preview.");
-    if (typeof data.subject !== "string" || typeof data.body !== "string") throw new Error("The AI returned an incomplete campaign preview.");
+
+  const handleGenerateCampaignPreview = async (
+    previewSettings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyWebsite" | "companyPortfolioWebsite">
+  ) => {
+    const response = await fetch("/api/campaigns/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings: previewSettings }),
+    });
+    const data = await response.json() as {
+      error?: string;
+      subject?: string;
+      body?: string;
+    };
+    if (!response.ok) {
+      throw new Error(data.error || "Could not generate the campaign preview.");
+    }
+    if (typeof data.subject !== "string" || typeof data.body !== "string") {
+      throw new Error("The AI returned an incomplete campaign preview.");
+    }
     return { subject: data.subject, body: data.body };
+  };
+
+  const handleGenerateCampaignInstructions = async (
+    campaignSettings: Pick<AISettings, "goal" | "tone" | "instructions">
+  ) => {
+    const response = await fetch("/api/campaigns/instructions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(campaignSettings),
+    });
+    const data = await response.json() as {
+      error?: string;
+      instructions?: string;
+    };
+    if (!response.ok) {
+      throw new Error(data.error || "Could not generate AI instructions.");
+    }
+    if (typeof data.instructions !== "string" || !data.instructions.trim()) {
+      throw new Error("Gemini returned incomplete AI instructions.");
+    }
+    return data.instructions;
   };
 
   const saveLeadDraftUpdate = async (
@@ -838,38 +1037,36 @@ function EmployeeDashboardContent({
     if (data.warning) showToast(data.warning);
   };
 
-  const persistLeadDraftUpdate = (
-    id: string,
-    updates: { status?: "Pending Check" | "Approved" | "Removed"; subject?: string; body?: string; bodyHtml?: string }
-  ) => {
-    void saveLeadDraftUpdate(id, updates).catch((saveError: Error) => showToast(saveError.message));
-  };
-
-  const persistLeadDraftUpdate = (
-    id: string,
-    updates: { status?: "Approved" | "Removed"; subject?: string; body?: string }
-  ) => {
-    if (!storedLeadDraftIds.has(id)) return;
-    void fetch("/api/leads/pending", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, ...updates }),
-    })
-      .then(async (response) => {
-        if (response.ok) return;
-        const data = await response.json() as { error?: string };
-        throw new Error(data.error || "Could not save Lead Discovery draft changes.");
-      })
-      .catch((saveError: Error) => showToast(saveError.message));
-  };
-
   const handleUpdateDraft = (id: string, updates: Partial<DraftItem>) => {
+    const existingDraft = drafts.find((draft) => draft.id === id);
+    const hasContentChanges = Boolean(
+      existingDraft &&
+      (
+        (updates.subject !== undefined && updates.subject !== existingDraft.subject) ||
+        (updates.body !== undefined && updates.body !== existingDraft.body) ||
+        (updates.bodyHtml !== undefined && updates.bodyHtml !== existingDraft.bodyHtml)
+      )
+    );
     setDrafts((prev) =>
       prev.map((d) => (d.id === id ? { ...d, ...updates } : d))
     );
-    if (updates.subject !== undefined || updates.body !== undefined || updates.bodyHtml !== undefined) {
-      persistLeadDraftUpdate(id, { subject: updates.subject, body: updates.body, bodyHtml: updates.bodyHtml ?? undefined });
-      });
+    if (
+      updates.subject !== undefined ||
+      updates.body !== undefined ||
+      updates.bodyHtml !== undefined
+    ) {
+      void saveLeadDraftUpdate(id, {
+        subject: updates.subject,
+        body: updates.body,
+        bodyHtml: updates.bodyHtml ?? undefined,
+      }).then(async () => {
+        if (hasContentChanges && existingDraft) {
+          await recordActivity(
+            "Draft updated",
+            `Updated "${existingDraft.company || existingDraft.name}" in Pending Check.`
+          );
+        }
+      }).catch((saveError: Error) => showToast(saveError.message));
     }
   };
 
@@ -890,12 +1087,11 @@ function EmployeeDashboardContent({
     bodyHtml: draft.bodyHtml?.replaceAll("[Name]", draft.name).replaceAll("[Company]", draft.company).replaceAll("[Email]", draft.email),
   });
 
-  const handleApproveDraft = (id: string, updates?: Partial<DraftItem>) => {
-    const draft = drafts.find((item) => item.id === id);
+  const handleApproveDraft = async (id: string, updates?: Partial<DraftItem>) => {
+    const draft = drafts.find((d) => d.id === id);
     if (!draft) return;
     const target = resolveDraftMergeFields({ ...draft, ...updates });
-    persistLeadDraftUpdate(id, { status: "Approved", subject: target.subject, body: target.body, bodyHtml: target.bodyHtml ?? undefined });
-    setDrafts((prev) => prev.filter((d) => d.id !== id));
+
     const newLog: QueueLogItem = {
       id: `q-${Date.now()}`,
       draftId: id,
@@ -908,28 +1104,62 @@ function EmployeeDashboardContent({
       scheduledBatch: "1:00 PM Batch",
       status: "Approved / Queued",
     };
-    setQueueLogs((prev) => [newLog, ...prev]);
+
+    let savedLog: QueueLogItem | undefined;
+    try {
+      [savedLog] = await createQueueLogs([newLog]);
+      await saveLeadDraftUpdate(id, {
+        status: "Approved",
+        subject: target.subject,
+        body: target.body,
+        bodyHtml: target.bodyHtml ?? undefined,
+      });
+    } catch (saveError) {
+      if (savedLog) {
+        try {
+          await deleteQueueLog(savedLog.id);
+        } catch (rollbackError) {
+          showToast(
+            `Could not approve this draft, and its activity log could not be rolled back: ${
+              rollbackError instanceof Error ? rollbackError.message : "unknown error"
+            }`
+          );
+          return;
+        }
+      }
+      showToast(saveError instanceof Error ? saveError.message : "Could not approve this draft.");
+      return;
+    }
+
+    setDrafts((prev) => prev.filter((d) => d.id !== id));
+    setQueueLogs((prev) => [savedLog, ...prev]);
     showToast(`Approved & queued email for ${target.name}.`);
   };
 
-  const handleRejectDraft = (id: string) => {
+  const handleRejectDraft = async (id: string) => {
     const target = drafts.find((d) => d.id === id);
-    persistLeadDraftUpdate(id, { status: "Removed" });
-    setDrafts((prev) => prev.filter((d) => d.id !== id));
-    if (target) {
-      showToast(`Removed draft for ${target.name}.`);
+    if (!target) return;
+    try {
+      await saveLeadDraftUpdate(id, { status: "Removed" });
+    } catch (saveError) {
+      showToast(saveError instanceof Error ? saveError.message : "Could not remove the draft.");
+      return;
     }
+    setDrafts((prev) => prev.filter((d) => d.id !== id));
+    showToast(`Removed draft for ${target.name}.`);
+    await recordActivity(
+      "Draft removed",
+      `Removed "${target.company || target.name}" from Pending Check.`
+    );
   };
 
-  const handleApproveDrafts = (ids: string[]) => {
+  const handleApproveDrafts = async (ids: string[]) => {
     const idSet = new Set(ids);
     const targets = drafts
       .filter((d) => idSet.has(d.id))
       .map(resolveDraftMergeFields);
     if (targets.length === 0) return;
 
-    targets.forEach((target) => persistLeadDraftUpdate(target.id, { status: "Approved", subject: target.subject, body: target.body, bodyHtml: target.bodyHtml ?? undefined }));
-    setDrafts((prev) => prev.filter((d) => !idSet.has(d.id)));
     const timestamp = Date.now();
     const newLogs: QueueLogItem[] = targets.map((target, idx) => ({
       id: `q-${timestamp}-${idx}`,
@@ -943,7 +1173,61 @@ function EmployeeDashboardContent({
       scheduledBatch: "1:00 PM Batch",
       status: "Approved / Queued",
     }));
-    setQueueLogs((prev) => [...newLogs, ...prev]);
+
+    let savedLogs: QueueLogItem[];
+    try {
+      savedLogs = await createQueueLogs(newLogs);
+    } catch (saveError) {
+      showToast(saveError instanceof Error ? saveError.message : "Could not save approved activity logs.");
+      return;
+    }
+
+    const approvalResults = await Promise.allSettled(
+      targets.map((target) =>
+        saveLeadDraftUpdate(target.id, {
+          status: "Approved",
+          subject: target.subject,
+          body: target.body,
+          bodyHtml: target.bodyHtml ?? undefined,
+        })
+      )
+    );
+    const failedApproval = approvalResults.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected"
+    );
+    if (failedApproval) {
+      const [draftRollbacks, logRollbacks] = await Promise.all([
+        Promise.allSettled(
+          targets.map((target) =>
+            saveLeadDraftUpdate(target.id, {
+              status: "Pending Check",
+              subject: target.subject,
+              body: target.body,
+              bodyHtml: target.bodyHtml ?? undefined,
+            })
+          )
+        ),
+        Promise.allSettled(savedLogs.map((log) => deleteQueueLog(log.id))),
+      ]);
+      const rollbackErrors = [...draftRollbacks, ...logRollbacks]
+        .filter((result) => result.status === "rejected")
+        .map((result) =>
+          result.status === "rejected"
+            ? result.reason instanceof Error ? result.reason.message : "unknown rollback error"
+            : ""
+        );
+      showToast(
+        `Could not approve all selected drafts: ${
+          failedApproval.reason instanceof Error
+            ? failedApproval.reason.message
+            : "unknown error"
+        }${rollbackErrors.length ? ` Rollback issue: ${rollbackErrors.join("; ")}` : ""}`
+      );
+      return;
+    }
+
+    setDrafts((prev) => prev.filter((d) => !idSet.has(d.id)));
+    setQueueLogs((prev) => [...savedLogs, ...prev]);
     showToast(
       `Approved & queued ${targets.length} draft${
         targets.length === 1 ? "" : "s"
@@ -951,74 +1235,306 @@ function EmployeeDashboardContent({
     );
   };
 
-  const handleRejectDrafts = (ids: string[]) => {
+  const handleRejectDrafts = async (ids: string[]) => {
     const idSet = new Set(ids);
     const targets = drafts.filter((d) => idSet.has(d.id));
     if (targets.length === 0) return;
 
-    targets.forEach((target) => persistLeadDraftUpdate(target.id, { status: "Removed" }));
-    setDrafts((prev) => prev.filter((d) => !idSet.has(d.id)));
+    const results = await Promise.allSettled(
+      targets.map((target) => saveLeadDraftUpdate(target.id, { status: "Removed" }))
+    );
+    const removedTargets = targets.filter((_, index) => results[index].status === "fulfilled");
+    const removedIds = new Set(removedTargets.map((target) => target.id));
+    setDrafts((prev) => prev.filter((draft) => !removedIds.has(draft.id)));
+    const failedCount = targets.length - removedTargets.length;
+    const failedResult = results.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected"
+    );
+    const failureDetail = failedResult
+      ? failedResult.reason instanceof Error
+        ? ` ${failedResult.reason.message}`
+        : " Review the failed draft and try again."
+      : "";
     showToast(
-      `Removed ${targets.length} draft${targets.length === 1 ? "" : "s"}.`
+      failedCount > 0
+        ? `Removed ${removedTargets.length}; could not remove ${failedCount} draft${failedCount === 1 ? "" : "s"}.${failureDetail}`
+        : `Removed ${removedTargets.length} draft${removedTargets.length === 1 ? "" : "s"}.`
+    );
+    if (removedTargets.length > 0) {
+      await recordActivity(
+        "Drafts removed",
+        `Removed ${removedTargets.length} draft${removedTargets.length === 1 ? "" : "s"} from Pending Check.`
+      );
+    }
+  };
+
+  const handleSaveToLibrary = async (draft: DraftItem) => {
+    try {
+      const companyTitle = draft.company.trim().slice(0, 80).trim();
+      const fallbackTitle = draft.name.trim().slice(0, 80).trim();
+      const { email: savedEmail, created } = await saveSavedEmailOnce(
+        {
+          title: companyTitle || fallbackTitle || "Saved Draft",
+          tag: draft.category ?? "Website & System Offer",
+          leadSource: draft.context.startsWith("Lead Discovery:")
+            ? "exa_search"
+            : "manual",
+          subject: draft.subject,
+          body: draft.body,
+          bodyHtml: draft.bodyHtml ?? undefined,
+        },
+        { type: "draft", id: draft.id }
+      );
+      setSavedEmails((prev) => [
+        savedEmail,
+        ...prev.filter((item) => item.id !== savedEmail.id),
+      ]);
+      showToast("Saved to library!");
+      if (created) {
+        await recordActivity(
+          "Saved draft to library",
+          `Saved "${savedEmail.title}" to Saved Drafts from Pending Check.`
+        );
+      }
+    } catch (saveError) {
+      showToast(saveError instanceof Error ? saveError.message : "Could not save draft to the library.");
+      throw saveError;
+    }
+  };
+
+  const handleSaveQueuedToLibrary = async (item: SavedEmailItem) => {
+    try {
+      const { email: savedEmail, created } = await saveSavedEmailOnce(item, {
+        type: "queue",
+        id: item.id,
+      });
+      setSavedEmails((prev) => [
+        savedEmail,
+        ...prev.filter((saved) => saved.id !== savedEmail.id),
+      ]);
+      showToast("Saved to library!");
+      if (created) {
+        await recordActivity(
+          "Saved draft to library",
+          `Saved "${savedEmail.title}" to Saved Drafts from Send Queue.`
+        );
+      }
+    } catch (saveError) {
+      showToast(saveError instanceof Error ? saveError.message : "Could not save draft to the library.");
+      throw saveError;
+    }
+  };
+
+  const handleDeleteSavedEmail = async (id: string) => {
+    const deletedEmail = savedEmails.find((item) => item.id === id);
+    await deleteSavedEmail(id);
+    setSavedEmails((prev) => prev.filter((item) => item.id !== id));
+    showToast("Removed from Saved Drafts.");
+    await recordActivity(
+      "Saved draft removed",
+      deletedEmail
+        ? `Removed "${deletedEmail.title}" from Saved Drafts.`
+        : "Removed a draft from Saved Drafts."
     );
   };
 
-  const handleSaveToLibrary = (draft: DraftItem) => {
-    const newSaved: SavedEmailItem = {
-      id: `s-${Date.now()}`,
-      title: `${draft.company} — ${draft.context}`,
-      tag: "Website & System Offer",
-      subject: draft.subject,
-      body: draft.body,
-      bodyHtml: draft.bodyHtml ?? undefined,
-      createdAt: "Just Saved",
-    };
-    setSavedEmails((prev) => [newSaved, ...prev]);
-    showToast("Saved!");
-  };
-
-  const handleSaveQueuedToLibrary = (item: SavedEmailItem) => {
-    setSavedEmails((prev) => [item, ...prev]);
-    showToast("Saved to library!");
-  };
-
-  const handleAddSavedEmail = (
+  const handleAddSavedEmail = async (
     item: Omit<SavedEmailItem, "id" | "createdAt">
   ) => {
-    const newSaved: SavedEmailItem = {
-      ...item,
-      id: `s-${Date.now()}`,
-      createdAt: "Just Saved",
-    };
+    const newSaved = await createSavedEmail(item);
     setSavedEmails((prev) => [newSaved, ...prev]);
     showToast(`Added "${item.title}" to Saved Drafts.`);
+    await recordActivity(
+      "Saved draft to library",
+      `Saved "${newSaved.title}" to Saved Drafts.`
+    );
   };
 
-  const handleUpdateSavedEmail = (
+  const handleUpdateSavedEmail = async (
     id: string,
     updates: Omit<SavedEmailItem, "id" | "createdAt">
   ) => {
+    const updatedEmail = await updateSavedEmail(id, updates);
     setSavedEmails((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
+      prev.map((item) => (item.id === id ? updatedEmail : item))
     );
-    showToast(`Updated "${updates.title}" in Saved Drafts.`);
+    showToast("All changes saved to Saved Drafts.");
+    await recordActivity(
+      "Saved draft updated",
+      `Updated "${updatedEmail.title}" in Saved Drafts.`
+    );
   };
 
-  const handleSaveToPendingCheck = async (draft: Omit<DraftItem, "id">) => {
+  const handleSaveToPendingCheck = async (
+    draft: Omit<DraftItem, "id">,
+    attachmentFiles: File[] = []
+  ) => {
+    let createdDraftId: string | null = null;
+    const uploadedStoragePaths: string[] = [];
+    let unconfirmedStoragePath: string | null = null;
+    const savedAttachments: DraftAttachment[] = [];
     try {
-      const response = await fetch("/api/leads/pending", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
-      const data = await response.json() as { error?: string; draft?: DraftItem; attachmentsAvailable?: boolean };
-      if (!response.ok) throw new Error(data.error || "Could not save the draft to Pending Check.");
-      if (!data.draft) throw new Error("The saved draft was missing from the server response.");
+      let totalAttachmentSize = 0;
+      for (const file of attachmentFiles) {
+        if (!isAllowedAttachment(file.name, file.type)) {
+          throw new Error("Attach a PDF, JPG, or PNG file.");
+        }
+        if (file.size < 1 || file.size > MAX_ATTACHMENT_FILE_SIZE) {
+          throw new Error("Each attachment must be 5 MB or smaller.");
+        }
+        totalAttachmentSize += file.size;
+        if (totalAttachmentSize > MAX_DRAFT_ATTACHMENT_SIZE) {
+          throw new Error("Attachments for this draft cannot exceed 10 MB total.");
+        }
+      }
+
+      const response = await fetch("/api/leads/pending", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft),
+      });
+      const data = await response.json() as {
+        error?: string;
+        draft?: DraftItem;
+        attachmentsAvailable?: boolean;
+        richTextAvailable?: boolean;
+      };
+      if (!response.ok) {
+        throw new Error(data.error || "Could not save the draft to Pending Check.");
+      }
+      if (!data.draft) {
+        throw new Error("The saved draft was missing from the server response.");
+      }
+      const savedDraft = data.draft;
+      createdDraftId = savedDraft.id;
       if (data.attachmentsAvailable === false) setAttachmentsAvailable(false);
-      setDrafts((previous) => [data.draft!, ...previous.filter((item) => item.id !== data.draft!.id)]);
+      if (data.richTextAvailable === false) setRichTextAvailable(false);
+      if (attachmentFiles.length > 0 && data.attachmentsAvailable === false) {
+        throw new Error(
+          "Private attachment storage is unavailable. Run supabase/draft-attachments.sql in Supabase, then try again."
+        );
+      }
+
+      if (attachmentFiles.length > 0) {
+        const supabase = createBrowserSupabaseClient();
+        for (const file of attachmentFiles) {
+          const storagePath = `${savedDraft.id}/${crypto.randomUUID()}`;
+          const { error: uploadError } = await supabase.storage
+            .from(DRAFT_ATTACHMENT_BUCKET)
+            .upload(storagePath, file, {
+              cacheControl: "3600",
+              contentType: file.type,
+              upsert: false,
+            });
+          if (uploadError) {
+            if (/row-level security policy/i.test(uploadError.message)) {
+              throw new Error(
+                "Supabase blocked this upload. Run supabase/draft-attachments.sql to apply the private storage policies."
+              );
+            }
+            throw new Error(`Could not upload the attachment: ${uploadError.message}`);
+          }
+          uploadedStoragePaths.push(storagePath);
+          unconfirmedStoragePath = storagePath;
+
+          let attachmentResponse: Response;
+          try {
+            attachmentResponse = await fetch("/api/leads/pending/attachments", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                draftId: savedDraft.id,
+                fileName: file.name,
+                contentType: file.type,
+                fileSize: file.size,
+                storagePath,
+              }),
+            });
+          } catch {
+            throw new Error(
+              "Could not confirm an uploaded attachment. The incomplete draft will be cleaned up."
+            );
+          }
+          const attachmentData = await attachmentResponse.json() as {
+            error?: string;
+            attachment?: DraftAttachment;
+          };
+          if (!attachmentResponse.ok || !attachmentData.attachment) {
+            throw new Error(attachmentData.error || "Could not save an attachment.");
+          }
+          savedAttachments.push(attachmentData.attachment);
+          unconfirmedStoragePath = null;
+        }
+      }
+
+      const completedDraft = {
+        ...savedDraft,
+        attachments: [...(savedDraft.attachments ?? []), ...savedAttachments],
+      };
+      setDrafts((previous) => [
+        completedDraft,
+        ...previous.filter((item) => item.id !== completedDraft.id),
+      ]);
       setActiveTab("pending");
-      showToast(`Added draft for ${data.draft.name} to Pending Check.`);
+      const title = draft.company.trim() || draft.name.trim() || "Draft";
+      const source = draft.context.startsWith("Lead Discovery:")
+        ? " from Lead Discovery"
+        : "";
+      showToast("All changes saved to Pending Check.");
+      await recordActivity(
+        "Draft created",
+        `Created "${title}" in Pending Check${source}.`
+      );
       return true;
-    } catch (error) { showToast(error instanceof Error ? error.message : "Could not save the draft to Pending Check."); return false; }
+    } catch (saveError) {
+      const errorMessage =
+        saveError instanceof Error
+          ? saveError.message
+          : "Could not save the draft to Pending Check.";
+      let cleanupMessage = "";
+      if (createdDraftId) {
+        let draftRemovalSucceeded = false;
+        try {
+          const removalResponse = await fetch("/api/leads/pending", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: createdDraftId, status: "Removed" }),
+          });
+          const removalData = await removalResponse.json() as { error?: string };
+          if (!removalResponse.ok) {
+            cleanupMessage = ` The incomplete draft could not be marked as removed: ${removalData.error || "unknown cleanup error"}.`;
+          } else {
+            draftRemovalSucceeded = true;
+          }
+        } catch {
+          cleanupMessage = " The incomplete draft could not be marked as removed.";
+        }
+
+        const storagePathsToClean = draftRemovalSucceeded
+          ? unconfirmedStoragePath
+            ? [unconfirmedStoragePath]
+            : []
+          : uploadedStoragePaths;
+        if (storagePathsToClean.length > 0) {
+          try {
+            const supabase = createBrowserSupabaseClient();
+            const { error: storageCleanupError } = await supabase.storage
+              .from(DRAFT_ATTACHMENT_BUCKET)
+              .remove(storagePathsToClean);
+            if (storageCleanupError) {
+              cleanupMessage += " Some uploaded files may need manual cleanup.";
+            }
+          } catch {
+            cleanupMessage += " Some uploaded files may need manual cleanup.";
+          }
+        }
+      }
+      showToast(`${errorMessage}${cleanupMessage}`);
+      return false;
+    }
   };
 
-  const handleSendManually = (payload: {
+  const handleSendManually = async (payload: {
     recipient: string;
     email: string;
     company: string;
@@ -1035,7 +1551,19 @@ function EmployeeDashboardContent({
       scheduledBatch: "Manual Send",
       status: "Sent",
     };
-    setQueueLogs((prev) => [newLog, ...prev]);
+
+    try {
+      const [savedLog] = await createQueueLogs([newLog]);
+      setQueueLogs((prev) => [savedLog, ...prev]);
+    } catch (saveError) {
+      showToast(
+        saveError instanceof Error
+          ? `Email was marked sent, but its activity log could not be saved: ${saveError.message}`
+          : "Email was marked sent, but its activity log could not be saved."
+      );
+      return;
+    }
+
     setSentTodayCount((count) => count + 1);
     showToast("Email sent manually!");
   };
@@ -1068,9 +1596,12 @@ function EmployeeDashboardContent({
       };
     }
 
+    const updatedLog = await updateQueueLogStatus(id, "Sent");
     setQueueLogs((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, status: "Sent" } : item
+        item.id === id
+          ? { ...item, status: updatedLog.status, timestamp: updatedLog.timestamp }
+          : item
       )
     );
     setSentTodayCount((count) => count + 1);
@@ -1078,16 +1609,27 @@ function EmployeeDashboardContent({
     return { blocked: false };
   };
 
-  const handleMoveQueuedBack = (item: QueueLogItem) => {
+  const handleMoveQueuedBack = async (item: QueueLogItem) => {
+    try {
+      if (item.draftId) {
+        await saveLeadDraftUpdate(item.draftId, {
+          status: "Pending Check",
+          subject: item.subject,
+          body: item.body ?? "",
+        });
+      }
+      await deleteQueueLog(item.id);
+    } catch (moveError) {
+      showToast(
+        moveError instanceof Error
+          ? `Could not move this draft back: ${moveError.message}`
+          : "Could not move this draft back."
+      );
+      return;
+    }
+
     setQueueLogs((prev) => prev.filter((entry) => entry.id !== item.id));
     const draftId = item.draftId ?? `d-recheck-${Date.now()}`;
-    if (item.draftId) {
-      persistLeadDraftUpdate(item.draftId, {
-        status: "Pending Check",
-        subject: item.subject,
-        body: item.body ?? "",
-      });
-    }
     setDrafts((prev) => [
       {
         id: draftId,
@@ -1103,13 +1645,37 @@ function EmployeeDashboardContent({
     ]);
     setActiveTab("pending");
     showToast(`${item.recipient} moved back to Pending Check.`);
+    await recordActivity(
+      "Draft returned to Pending Check",
+      `Moved "${item.company || item.recipient}" from Send Queue back to Pending Check.`
+    );
   };
 
-  const handleSaveQueuedChanges = (id: string, subject: string, body: string) => {
+  const handleSaveQueuedChanges = async (id: string, subject: string, body: string) => {
+    let updatedLog: QueueLogItem;
+    try {
+      updatedLog = await updateQueueLogContent(id, subject, body);
+    } catch (saveError) {
+      showToast(
+        saveError instanceof Error
+          ? `Could not save queued draft changes: ${saveError.message}`
+          : "Could not save queued draft changes."
+      );
+      throw saveError;
+    }
+
     setQueueLogs((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, subject, body } : item))
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, subject: updatedLog.subject, body: updatedLog.body }
+          : item
+      )
     );
     showToast("Queued draft changes saved.");
+    await recordActivity(
+      "Queued draft updated",
+      `Updated the queued email for "${updatedLog.company || updatedLog.recipient}".`
+    );
   };
 
   const queuedCount = queueLogs.filter(
@@ -1120,17 +1686,14 @@ function EmployeeDashboardContent({
     <DashboardShell
       activeTab={activeTab}
       onTabChange={(tab) => {
-        if (tab === "library") setLibrarySection("contacts");
+        if (tab === "library") setLibrarySection("emails");
         setActiveTab(tab);
       }}
       pendingCount={drafts.length}
       queuedCount={queuedCount}
       profileName={profile.name}
       profilePhoto={profile.photo}
-      onSignOut={() => {
-        recordActivity("Signed out", "Employee workspace logout");
-        onSignOut();
-      }}
+      onSignOut={onSignOut}
       roleLabel={profile.name ? `${profile.name} • FSudoLab` : roleLabel}
     >
       {/* Toast Notification */}
@@ -1238,7 +1801,7 @@ function EmployeeDashboardContent({
             drafts={drafts}
             savedEmails={savedEmails}
             onTabChange={(tab) => {
-              if (tab === "library") setLibrarySection("contacts");
+              if (tab === "library") setLibrarySection("emails");
               setActiveTab(tab);
             }}
             onApproveDraft={handleApproveDraft}
@@ -1269,11 +1832,12 @@ function EmployeeDashboardContent({
             onDeletePreset={handleDeleteCampaignPreset}
             onLoadPreset={handleLoadCampaignPreset}
             onGeneratePreview={handleGenerateCampaignPreview}
-            companyProfile={companyProfile}
-            companyProfileAvailable={companyProfileAvailable}
-            onCompanyProfileChange={setCompanyProfile}
+            onGenerateInstructions={handleGenerateCampaignInstructions}
+            companyProfiles={companyProfiles}
+            companyProfilesAvailable={companyProfilesAvailable}
+            onCompanyProfilesChange={setCompanyProfiles}
             onOpenSavedLibrary={() => {
-              setLibrarySection("contacts");
+              setLibrarySection("emails");
               setActiveTab("library");
             }}
           />
@@ -1284,6 +1848,7 @@ function EmployeeDashboardContent({
             campaignSettings={settings}
             onCreateDraft={handleSaveToPendingCheck}
             onOpenCampaignSettings={() => setActiveTab("setup")}
+            onRecordActivity={recordActivity}
           />
         )}
 
@@ -1338,12 +1903,15 @@ function EmployeeDashboardContent({
             {librarySection === "emails" ? (
               <SavedLibraryTab
                 savedEmails={savedEmails}
+                savedEmailsLoading={savedEmailsLoading}
                 categories={emailCategories}
                 contacts={contacts}
+                attachmentsAvailable={attachmentsAvailable}
                 onSaveToPendingCheck={handleSaveToPendingCheck}
                 onSendManually={handleSendManually}
                 onAddSavedEmail={handleAddSavedEmail}
                 onUpdateSavedEmail={handleUpdateSavedEmail}
+                onDeleteSavedEmail={handleDeleteSavedEmail}
               />
             ) : (
               <SavedContactListsTab
@@ -1388,7 +1956,7 @@ function EmployeeDashboardContent({
         {activeTab === "settings" && (
           <SettingsTab
             settings={settings}
-            onUpdate={setSettings}
+            onUpdate={handleUpdateSettings}
             onSave={handleSaveSettings}
             categories={emailCategories}
             savedEmails={savedEmails}
@@ -1805,11 +2373,15 @@ function DashboardContent() {
     };
   }, [router]);
 
-  const handleSignOut = () => {
-    void signOut().then(() => {
-      router.replace("/login");
-      router.refresh();
-    });
+  const handleSignOut = async () => {
+    try {
+      await recordAccountActivity("Signed out", "Signed out of the AIMail workspace.");
+    } catch (activityError) {
+      console.error("Could not save sign-out activity.", activityError);
+    }
+    await signOut();
+    router.replace("/login");
+    router.refresh();
   };
 
   if (checkingSession || !session) {

@@ -2,7 +2,17 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { AISettings } from "@/components/dashboard/types";
 import { toTimeInputValue } from "@/components/dashboard/timeUtils";
-import { normalizeHttpsWebsite } from "@/lib/campaign-defaults";
+import {
+  DEFAULT_COMPANY_PORTFOLIO_WEBSITE,
+  normalizeHttpsWebsite,
+} from "@/lib/campaign-defaults";
+import {
+  DEFAULT_CAMPAIGN_GOAL_OPTIONS,
+  DEFAULT_WRITING_TONE_OPTIONS,
+  MAX_CAMPAIGN_OPTION_LENGTH,
+  MAX_CAMPAIGN_OPTIONS,
+  normalizeCampaignOptions,
+} from "@/lib/campaign-options";
 import { AUTO_DISCOVERY_INDUSTRY } from "@/lib/lead-discovery";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -16,6 +26,30 @@ function validTimeZone(value: string) {
   } catch {
     return false;
   }
+}
+
+function isValidCampaignOptions(value: unknown): value is string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length < 1 ||
+    value.length > MAX_CAMPAIGN_OPTIONS
+  ) {
+    return false;
+  }
+
+  const normalized = value.map((option) =>
+    typeof option === "string" ? option.trim().toLowerCase() : ""
+  );
+  return (
+    value.every(
+      (option, index) =>
+        typeof option === "string" &&
+        option === option.trim() &&
+        option.length > 0 &&
+        option.length <= MAX_CAMPAIGN_OPTION_LENGTH &&
+        normalized.indexOf(normalized[index]) === index
+    )
+  );
 }
 
 export async function GET() {
@@ -41,11 +75,11 @@ export async function GET() {
     );
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from("campaign_default_attachments")
-    .select("asset_id, file_name, content_type, file_size, updated_at")
-    .eq("id", 1)
-    .maybeSingle();
+  const { data: profiles, error: profileError } = await supabase
+    .from("campaign_profile_attachments")
+    .select("id, file_name, content_type, file_size, updated_at")
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
   const savedSettings = isRecord(data?.ai_settings) ? data.ai_settings : null;
   const aiSettings = savedSettings
     ? {
@@ -53,6 +87,9 @@ export async function GET() {
         companyWebsite: typeof savedSettings.companyWebsite === "string"
           ? savedSettings.companyWebsite
           : "",
+        companyPortfolioWebsite: typeof savedSettings.companyPortfolioWebsite === "string"
+          ? savedSettings.companyPortfolioWebsite
+          : DEFAULT_COMPANY_PORTFOLIO_WEBSITE,
       }
     : null;
 
@@ -60,16 +97,14 @@ export async function GET() {
     enabled: data?.enabled ?? false,
     aiSettings,
     hasSavedSettings: isRecord(data?.ai_settings) && Object.keys(data.ai_settings).length > 0,
-    companyProfileAvailable: !profileError,
-    companyProfile: profile
-      ? {
-          id: profile.asset_id,
-          fileName: profile.file_name,
-          contentType: profile.content_type,
-          fileSize: profile.file_size,
-          updatedAt: profile.updated_at,
-        }
-      : null,
+    companyProfilesAvailable: !profileError,
+    companyProfiles: (profiles ?? []).map((profile) => ({
+      id: profile.id,
+      fileName: profile.file_name,
+      contentType: profile.content_type,
+      fileSize: profile.file_size,
+      updatedAt: profile.updated_at,
+    })),
     location: data?.search_location ?? "Philippines",
     industry: data?.search_industry ?? AUTO_DISCOVERY_INDUSTRY,
     timeZone: data?.time_zone ?? "Asia/Manila",
@@ -102,10 +137,21 @@ export async function PUT(request: Request) {
   }
 
   const settings = body.aiSettings as Partial<AISettings>;
+  const selectedGoal = typeof settings.goal === "string" ? settings.goal : "";
+  const selectedTone = typeof settings.tone === "string" ? settings.tone : "";
+  const campaignGoalOptions = settings.campaignGoalOptions ??
+    normalizeCampaignOptions(undefined, DEFAULT_CAMPAIGN_GOAL_OPTIONS, selectedGoal);
+  const writingToneOptions = settings.writingToneOptions ??
+    normalizeCampaignOptions(undefined, DEFAULT_WRITING_TONE_OPTIONS, selectedTone);
   const websiteValue = settings.companyWebsite ?? "";
   const companyWebsite = typeof websiteValue === "string" && websiteValue.trim()
     ? normalizeHttpsWebsite(websiteValue.trim())
     : "";
+  const portfolioWebsiteValue = settings.companyPortfolioWebsite ?? "";
+  const companyPortfolioWebsite =
+    typeof portfolioWebsiteValue === "string" && portfolioWebsiteValue.trim()
+      ? normalizeHttpsWebsite(portfolioWebsiteValue.trim())
+      : "";
   const location = typeof body.location === "string" ? body.location.trim() : "";
   const industry = typeof body.industry === "string" ? body.industry.trim() : "";
   const timeZone = typeof body.timeZone === "string" ? body.timeZone.trim() : "";
@@ -125,12 +171,24 @@ export async function PUT(request: Request) {
     typeof settings.tone !== "string" ||
     !settings.tone.trim() ||
     settings.tone.length > 120 ||
+    (settings.campaignGoalOptions !== undefined &&
+      !isValidCampaignOptions(settings.campaignGoalOptions)) ||
+    (settings.writingToneOptions !== undefined &&
+      !isValidCampaignOptions(settings.writingToneOptions)) ||
+    !isValidCampaignOptions(campaignGoalOptions) ||
+    !campaignGoalOptions.includes(settings.goal) ||
+    !isValidCampaignOptions(writingToneOptions) ||
+    !writingToneOptions.includes(settings.tone) ||
     typeof settings.instructions !== "string" ||
     settings.instructions.length > 2000 ||
     (settings.companyWebsite !== undefined && typeof settings.companyWebsite !== "string") ||
     (typeof websiteValue === "string" && websiteValue.trim().length > 512) ||
     companyWebsite === null ||
     (typeof companyWebsite === "string" && companyWebsite.length > 512) ||
+    (settings.companyPortfolioWebsite !== undefined && typeof settings.companyPortfolioWebsite !== "string") ||
+    (typeof portfolioWebsiteValue === "string" && portfolioWebsiteValue.trim().length > 512) ||
+    companyPortfolioWebsite === null ||
+    (typeof companyPortfolioWebsite === "string" && companyPortfolioWebsite.length > 512) ||
     typeof settings.leadDiscoveryRules !== "string" ||
     settings.leadDiscoveryRules.length > 1000 ||
     typeof settings.sendingTimes !== "string" ||
@@ -158,7 +216,13 @@ export async function PUT(request: Request) {
     .upsert({
       id: 1,
       enabled,
-      ai_settings: { ...settings, companyWebsite },
+      ai_settings: {
+        ...settings,
+        campaignGoalOptions,
+        writingToneOptions,
+        companyWebsite,
+        companyPortfolioWebsite,
+      },
       search_location: location,
       search_industry: industry,
       time_zone: timeZone,

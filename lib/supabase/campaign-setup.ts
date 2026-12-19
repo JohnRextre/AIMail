@@ -1,4 +1,5 @@
 import type { AISettings, CampaignPreset } from "@/components/dashboard/types";
+import { DEFAULT_COMPANY_PORTFOLIO_WEBSITE } from "@/lib/campaign-defaults";
 import { createClient } from "@/lib/supabase/client";
 
 type CampaignPresetRecord = {
@@ -15,6 +16,8 @@ function mapPreset(record: CampaignPresetRecord): CampaignPreset {
     settings: {
       ...record.settings,
       companyWebsite: record.settings.companyWebsite ?? "",
+      companyPortfolioWebsite:
+        record.settings.companyPortfolioWebsite ?? DEFAULT_COMPANY_PORTFOLIO_WEBSITE,
     },
     updatedAt: record.updated_at,
   };

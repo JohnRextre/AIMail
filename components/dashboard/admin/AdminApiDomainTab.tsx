@@ -10,6 +10,7 @@ import {
   Mail,
   Sparkles,
 } from "lucide-react";
+import { OwnerSelect } from "../owner/OwnerSelect";
 
 interface AdminApiDomainTabProps {
   onNotify: (msg: string) => void;
@@ -88,14 +89,16 @@ export function AdminApiDomainTab({ onNotify }: AdminApiDomainTabProps) {
               <label className="mb-1.5 block text-xs font-semibold text-[#14092A]">
                 AI Provider
               </label>
-              <select
+              <OwnerSelect<string>
                 value={aiProvider}
-                onChange={(e) => setAiProvider(e.target.value)}
-                className="w-full rounded-xl border border-purple-200 bg-white px-3.5 py-2.5 text-sm text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-              >
-                <option value="Google Gemini API">Google Gemini API</option>
-                <option value="OpenAI API">OpenAI API</option>
-              </select>
+                options={[
+                  { value: "Google Gemini API", label: "Google Gemini API" },
+                  { value: "OpenAI API", label: "OpenAI API" },
+                ]}
+                onChange={setAiProvider}
+                ariaLabel="AI Provider"
+                containerClassName="w-full"
+              />
             </div>
 
             <div>
@@ -169,14 +172,16 @@ export function AdminApiDomainTab({ onNotify }: AdminApiDomainTabProps) {
               <label className="mb-1.5 block text-xs font-semibold text-[#14092A]">
                 Email Provider
               </label>
-              <select
+              <OwnerSelect<string>
                 value={emailProvider}
-                onChange={(e) => setEmailProvider(e.target.value)}
-                className="w-full rounded-xl border border-purple-200 bg-white px-3.5 py-2.5 text-sm text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-              >
-                <option value="Resend">Resend</option>
-                <option value="SendGrid">SendGrid</option>
-              </select>
+                options={[
+                  { value: "Resend", label: "Resend" },
+                  { value: "SendGrid", label: "SendGrid" },
+                ]}
+                onChange={setEmailProvider}
+                ariaLabel="Email Provider"
+                containerClassName="w-full"
+              />
             </div>
 
             <div>
