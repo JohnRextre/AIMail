@@ -35,9 +35,10 @@ import type { AccountActivity } from "@/components/dashboard/types";
 import { ReportsTab } from "@/components/dashboard/ReportsTab";
 import { OwnerOverviewTab } from "@/components/dashboard/owner/OwnerOverviewTab";
 import { OwnerCampaignsTab } from "@/components/dashboard/owner/OwnerCampaignsTab";
-import { OwnerQueueLogsTab } from "@/components/dashboard/owner/OwnerQueueLogsTab";
+import { OwnerActivityLogsTab } from "@/components/dashboard/owner/OwnerActivityLogsTab";
 import { OwnerSendQueueTab } from "@/components/dashboard/owner/OwnerSendQueueTab";
 import { OwnerUnsubscribesTab } from "@/components/dashboard/owner/OwnerUnsubscribesTab";
+import { OwnerReportsTab } from "@/components/dashboard/owner/OwnerReportsTab";
 import { OwnerProfileTab, type OwnerProfileData } from "@/components/dashboard/owner/OwnerProfileTab";
 import { OwnerSettingsTab } from "@/components/dashboard/owner/OwnerSettingsTab";
 import { AdminSendingRulesTab } from "@/components/dashboard/admin/AdminSendingRulesTab";
@@ -53,7 +54,6 @@ import { AdminProfileTab, type AdminProfileData } from "@/components/dashboard/a
 import {
   INITIAL_ADMIN_RULES,
   INITIAL_AI_SETTINGS,
-  OWNER_CAMPAIGNS,
   SAMPLE_CONTACTS,
   SAMPLE_FILTERED_CONTACTS,
   type AdminBlockedContact,
@@ -68,7 +68,10 @@ import {
   type CompanyProfileAttachment,
   type DraftItem,
   type FilteredContactRow,
+  type OwnerCampaignItem,
+  type OwnerAccountActivity,
   type OwnerTab,
+  type UnsubscribeItem,
   type QueueLogItem,
   type SavedContactList,
   type SavedEmailItem,
@@ -91,6 +94,7 @@ import {
   saveSelectedContactListId,
 } from "@/lib/supabase/campaign-setup";
 import { fetchTeamMembers } from "@/lib/supabase/invites";
+import { removeTeamMember, updateTeamMember } from "@/lib/supabase/invites";
 import {
   addListContact,
   createSavedContactList,
@@ -106,6 +110,7 @@ import {
   createQueueLogs,
   deleteQueueLog,
   fetchAccountActivity,
+  fetchOwnerWorkActivity,
   fetchQueueLogs,
   recordAccountActivity,
   updateQueueLogContent,
@@ -119,6 +124,7 @@ import {
   updateSavedEmail,
 } from "@/lib/supabase/saved-emails";
 import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { fetchOwnerWorkspaceData } from "@/lib/supabase/owner";
 import {
   DRAFT_ATTACHMENT_BUCKET,
   MAX_ATTACHMENT_FILE_SIZE,
@@ -141,14 +147,25 @@ function useDashboardTab<T extends string>(defaultTab: T, tabs: readonly T[]) {
   return [activeTab, setActiveTab] as const;
 }
 
+function getSharedCampaignSettings(settings: AISettings) {
+  const sharedSettings: Partial<AISettings> = { ...settings };
+  delete sharedSettings.companyName;
+  delete sharedSettings.companyDescription;
+  delete sharedSettings.companyWebsite;
+  delete sharedSettings.companyPortfolioWebsite;
+  return sharedSettings;
+}
+
 // ─── Owner Workspace ──────────────────────────────────────────────────────────
 
 function OwnerDashboardContent({
   roleLabel,
   onSignOut,
+  initialProfile,
 }: {
   roleLabel: string;
   onSignOut: () => void;
+  initialProfile?: SignedInProfile;
 }) {
 
   const [activeTab, setActiveTab] = useDashboardTab<OwnerTab>("overview", [
@@ -158,19 +175,43 @@ function OwnerDashboardContent({
     "sendQueue",
     "bounces",
     "team",
+    "reports",
     "profile",
     "settings",
   ]);
   const [ownerProfile, setOwnerProfile] = useState<OwnerProfileData>({
-    firstName: "Fernando",
-    lastName: "Dela Cruz",
-    name: "Fernando Dela Cruz",
-    title: "Founder & Owner",
-    phone: "+63 917 555 0192",
-    photo: null,
+    firstName: initialProfile?.firstName ?? "",
+    lastName: initialProfile?.lastName ?? "",
+    name: initialProfile?.fullName ?? "Signed in",
+    title: initialProfile?.title ?? "",
+    phone: initialProfile?.phone ?? "",
+    email: initialProfile?.email ?? "",
+    photo: initialProfile?.photo ?? null,
   });
   const [ownerTeam, setOwnerTeam] = useState<AdminUserAccount[]>([]);
+  const [ownerCampaigns, setOwnerCampaigns] = useState<OwnerCampaignItem[]>([]);
+  const [ownerQueueLogs, setOwnerQueueLogs] = useState<QueueLogItem[]>([]);
+  const [ownerActivityEvents, setOwnerActivityEvents] = useState<OwnerAccountActivity[]>([]);
+  const [ownerActivityLoading, setOwnerActivityLoading] = useState(true);
+  const [ownerActivityError, setOwnerActivityError] = useState<string | null>(null);
+  const [ownerBlockedContacts, setOwnerBlockedContacts] = useState<UnsubscribeItem[]>([]);
+  const [ownerWaitingForCheck, setOwnerWaitingForCheck] = useState(0);
+  const [ownerDataLoading, setOwnerDataLoading] = useState(true);
+  const [ownerDataError, setOwnerDataError] = useState<string | null>(null);
   const [openInviteOnTeam, setOpenInviteOnTeam] = useState(false);
+
+  const recordOwnerActivity = async (action: string, detail: string) => {
+    try {
+      await recordAccountActivity(action, detail);
+      setOwnerActivityEvents(await fetchOwnerWorkActivity());
+      setOwnerActivityError(null);
+    } catch (error) {
+      console.error("Could not save owner activity.", error);
+      setOwnerActivityError(
+        error instanceof Error ? error.message : "Could not save owner activity."
+      );
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -186,6 +227,73 @@ function OwnerDashboardContent({
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const loadOwnerActivity = () => {
+      void fetchOwnerWorkActivity()
+        .then((activity) => {
+          if (!active) return;
+          setOwnerActivityEvents(activity);
+          setOwnerActivityError(null);
+        })
+        .catch((error: Error) => {
+          if (!active) return;
+          console.error("Could not load workspace work activity.", error);
+          setOwnerActivityError(error.message);
+        })
+        .finally(() => {
+          if (active) setOwnerActivityLoading(false);
+        });
+    };
+
+    loadOwnerActivity();
+    const supabase = createBrowserSupabaseClient();
+    const channel = supabase
+      .channel("owner-work-activity-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "account_activity" }, loadOwnerActivity)
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadOwnerData = () => fetchOwnerWorkspaceData()
+      .then((data) => {
+        if (!active) return;
+        setOwnerCampaigns(data.campaigns);
+        setOwnerQueueLogs(data.queueLogs);
+        setOwnerBlockedContacts(data.blockedContacts);
+        setOwnerWaitingForCheck(data.waitingForCheck);
+        setOwnerDataError(null);
+      })
+      .catch((error: Error) => {
+        console.error("Could not load owner workspace data.", error);
+        if (active) setOwnerDataError(error.message);
+      })
+      .finally(() => {
+        if (active) setOwnerDataLoading(false);
+      });
+    void loadOwnerData();
+
+    const supabase = createBrowserSupabaseClient();
+    const channel = supabase
+      .channel("owner-workspace-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "campaigns" }, () => void loadOwnerData())
+      .on("postgres_changes", { event: "*", schema: "public", table: "drafts" }, () => void loadOwnerData())
+      .on("postgres_changes", { event: "*", schema: "public", table: "queue_items" }, () => void loadOwnerData())
+      .on("postgres_changes", { event: "*", schema: "public", table: "blocked_contacts" }, () => void loadOwnerData())
+      .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, () => void loadOwnerData())
+      .subscribe();
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
   const handleOwnerTabChange = (tab: OwnerTab) => {
     if (tab !== "team") setOpenInviteOnTeam(false);
     setActiveTab(tab);
@@ -196,45 +304,101 @@ function OwnerDashboardContent({
     setActiveTab("team");
   };
 
-  const handleOwnerSaveUser = (
+  const handleOwnerSaveUser = async (
     payload: Omit<AdminUserAccount, "id">,
     editId?: string
   ) => {
     if (editId) {
-      setOwnerTeam((previous) =>
-        previous.map((user) => (user.id === editId ? { ...payload, id: editId } : user))
-      );
+      try {
+        await updateTeamMember({ ...payload, id: editId });
+        setOwnerTeam((previous) =>
+          previous.map((user) => (user.id === editId ? { ...payload, id: editId } : user))
+        );
+        await recordOwnerActivity(
+          "Employee access updated",
+          `Updated workspace access for ${payload.name}.`
+        );
+      } catch (error) {
+        console.error("Could not update team member.", error);
+      }
       return;
     }
     setOwnerTeam((previous) => [{ ...payload, id: `owner-user-${Date.now()}` }, ...previous]);
+    await recordOwnerActivity("Employee invited", `Invited ${payload.name} to the workspace.`);
     void fetchTeamMembers()
       .then((members) => setOwnerTeam(members.filter((member) => member.role !== "System Admin")))
       .catch(() => undefined);
   };
 
-  const handleOwnerToggleUserStatus = (id: string) => {
-    setOwnerTeam((previous) =>
-      previous.map((user) =>
-        user.id === id
-          ? { ...user, status: user.status === "Active" ? "Disabled" : "Active" }
-          : user
-      )
-    );
+  const handleOwnerToggleUserStatus = async (id: string) => {
+    const current = ownerTeam.find((user) => user.id === id);
+    if (!current) return;
+    const nextStatus = current.status === "Active" ? "Disabled" : "Active";
+    try {
+      await updateTeamMember({ ...current, status: nextStatus });
+      setOwnerTeam((previous) =>
+        previous.map((user) =>
+          user.id === id ? { ...user, status: nextStatus } : user
+        )
+      );
+      await recordOwnerActivity(
+        "Employee access updated",
+        `Changed workspace access for ${current.name} to ${nextStatus}.`
+      );
+    } catch (error) {
+      console.error("Could not update team status.", error);
+    }
   };
 
-  const handleOwnerRemoveUser = (id: string) => {
-    setOwnerTeam((previous) => previous.filter((user) => user.id !== id));
+  const handleOwnerRemoveUser = async (id: string) => {
+    const member = ownerTeam.find((user) => user.id === id);
+    try {
+      await removeTeamMember(id);
+      setOwnerTeam((previous) => previous.filter((user) => user.id !== id));
+      await recordOwnerActivity(
+        "Employee removed",
+        member ? `Removed ${member.name} from the workspace.` : "Removed an employee from the workspace."
+      );
+    } catch (error) {
+      console.error("Could not remove team member.", error);
+    }
   };
 
-  // Owner KPI derived from sample data
-  const totalSentWeek = 186;
-  const activeCampaigns = OWNER_CAMPAIGNS.filter(
+  const handleOwnerSaveProfile = async (
+    nextProfile: OwnerProfileData,
+    photoFile: File | null,
+    photoRemoved: boolean
+  ) => {
+    const saved = await updateEmployeeProfile({
+      firstName: nextProfile.firstName,
+      lastName: nextProfile.lastName,
+      employeeId: "",
+      phone: nextProfile.phone,
+      department: "Executive",
+      title: nextProfile.title,
+      photoFile,
+      photoRemoved,
+    });
+    setOwnerProfile({
+      ...nextProfile,
+      name: `${nextProfile.firstName.trim()} ${nextProfile.lastName.trim()}`.trim(),
+      photo: saved.photo ?? (photoRemoved ? null : nextProfile.photo),
+    });
+    await recordOwnerActivity("Owner profile updated", "Updated owner profile details.");
+  };
+
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - 7);
+  const totalSentWeek = ownerQueueLogs.filter((log) => {
+    if (log.status !== "Sent") return false;
+    const sentAt = new Date(log.sortAt ?? log.timestamp ?? "");
+    return !Number.isNaN(sentAt.getTime()) && sentAt >= weekStart;
+  }).length;
+  const activeCampaigns = ownerCampaigns.filter(
     (c) => c.status === "Running"
   ).length;
-  const waitingForCheck = OWNER_CAMPAIGNS.filter(
-    (c) => c.status === "Waiting for Check"
-  ).length;
-  const unsubTotal = 10;
+  const waitingForCheck = ownerWaitingForCheck;
+  const unsubTotal = ownerBlockedContacts.length;
 
   const ownerTabTitle: Record<OwnerTab, string> = {
     overview: "Overview",
@@ -243,6 +407,7 @@ function OwnerDashboardContent({
     sendQueue: "Send Queue",
     bounces: "Unsubscribes & Bounces",
     team: "Team & Invites",
+    reports: "Reports",
     profile: "My Profile",
     settings: "Settings",
   };
@@ -257,6 +422,28 @@ function OwnerDashboardContent({
       profilePhoto={ownerProfile.photo}
       onSignOut={onSignOut}
     >
+      {(ownerDataLoading || ownerDataError) && (
+        <div
+          role={ownerDataError ? "alert" : "status"}
+          className={`mb-4 rounded-xl border px-4 py-3 text-sm ${
+            ownerDataError
+              ? "border-red-200 bg-red-50 text-red-700"
+              : "border-purple-200 bg-purple-50 text-[#6D28D9]"
+          }`}
+        >
+          {ownerDataLoading
+            ? "Loading live owner workspace data..."
+            : `Could not load live owner data: ${ownerDataError}`}
+        </div>
+      )}
+      {ownerActivityError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          Could not sync owner and employee activity: {ownerActivityError}
+        </div>
+      )}
       {/* Owner overview summary */}
       {activeTab === "overview" && <FadeIn delay={0}>
         <div className="mb-6 space-y-4 sm:space-y-5">
@@ -268,7 +455,13 @@ function OwnerDashboardContent({
             </div>
             <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Operations active
+              {ownerDataLoading
+                ? "Loading operations"
+                : ownerDataError
+                  ? "Data unavailable"
+                  : activeCampaigns > 0
+                    ? "Operations active"
+                    : "No active campaigns"}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -286,7 +479,7 @@ function OwnerDashboardContent({
               {totalSentWeek}
             </p>
             <p className="mt-0.5 text-[11px] text-emerald-300">
-              <span className="font-semibold">+18%</span> vs last week
+              <span className="font-semibold">Live</span> queue results
             </p>
           </button>
 
@@ -345,14 +538,32 @@ function OwnerDashboardContent({
       {/* Active Tab Content */}
       <FadeIn delay={100}>
         {activeTab === "overview" && (
-          <OwnerOverviewTab onTabChange={handleOwnerTabChange} onInviteEmployee={handleOwnerInvite} />
+          <OwnerOverviewTab
+            onTabChange={handleOwnerTabChange}
+            onInviteEmployee={handleOwnerInvite}
+            queueLogs={ownerQueueLogs}
+            campaigns={ownerCampaigns}
+            waitingForCheck={ownerWaitingForCheck}
+            blockedCount={ownerBlockedContacts.length}
+          />
         )}
-        {activeTab === "campaigns" && <OwnerCampaignsTab />}
+        {activeTab === "campaigns" && <OwnerCampaignsTab campaigns={ownerCampaigns} />}
         {activeTab === "queue" && (
-          <OwnerQueueLogsTab logs={[]} />
+          <OwnerActivityLogsTab
+            logs={ownerQueueLogs}
+            workActivity={ownerActivityEvents}
+            workActivityLoading={ownerActivityLoading}
+            workActivityError={ownerActivityError}
+          />
         )}
-        {activeTab === "sendQueue" && <OwnerSendQueueTab />}
-        {activeTab === "bounces" && <OwnerUnsubscribesTab />}
+        {activeTab === "sendQueue" && (
+          <OwnerSendQueueTab
+            queuedItems={ownerQueueLogs.filter((log) => log.status === "Approved / Queued")}
+          />
+        )}
+        {activeTab === "bounces" && (
+          <OwnerUnsubscribesTab blockedContacts={ownerBlockedContacts} />
+        )}
         {activeTab === "team" && (
           <AdminUsersTab
             ownerView
@@ -364,19 +575,22 @@ function OwnerDashboardContent({
             onInitialInviteHandled={() => setOpenInviteOnTeam(false)}
           />
         )}
+        {activeTab === "reports" && (
+          <OwnerReportsTab
+            campaigns={ownerCampaigns}
+            queueLogs={ownerQueueLogs}
+            isLoading={ownerDataLoading}
+          />
+        )}
         {activeTab === "profile" && (
           <OwnerProfileTab
             profile={ownerProfile}
-            onSave={setOwnerProfile}
+            onSave={handleOwnerSaveProfile}
             onChangePassword={changeSignedInPassword}
           />
         )}
         {activeTab === "settings" && (
-          <OwnerSettingsTab
-            onOpenProfile={() => handleOwnerTabChange("profile")}
-            onOpenTeam={() => handleOwnerTabChange("team")}
-            onOpenCampaigns={() => handleOwnerTabChange("campaigns")}
-          />
+          <OwnerSettingsTab onRecordActivity={recordOwnerActivity} />
         )}
       </FadeIn>
     </OwnerDashboardShell>
@@ -411,13 +625,23 @@ function EmployeeDashboardContent({
     SavedContactList[]
   >([]);
   const [settings, setSettings] = useState<AISettings>(INITIAL_AI_SETTINGS);
-  const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState(JSON.stringify(INITIAL_AI_SETTINGS));
+  const [ownerCompanyProfile, setOwnerCompanyProfile] = useState({
+    companyName: INITIAL_AI_SETTINGS.companyName,
+    companyDescription: INITIAL_AI_SETTINGS.companyDescription,
+    companyWebsite: INITIAL_AI_SETTINGS.companyWebsite,
+    companyPortfolioWebsite: INITIAL_AI_SETTINGS.companyPortfolioWebsite,
+  });
+  const [defaultSendingTimes, setDefaultSendingTimes] = useState(INITIAL_AI_SETTINGS.sendingTimes);
+  const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState(
+    JSON.stringify(getSharedCampaignSettings(INITIAL_AI_SETTINGS))
+  );
   const [hasSavedSettings, setHasSavedSettings] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsLastSavedAt, setSettingsLastSavedAt] = useState<string | null>(null);
   const settingsTouched = useRef(false);
   const [campaignPresets, setCampaignPresets] = useState<CampaignPreset[]>([]);
+  const [selectedCampaignPresetId, setSelectedCampaignPresetId] = useState("");
   const [campaignPresetsLoading, setCampaignPresetsLoading] = useState(true);
   const [drafts, setDrafts] = useState<DraftItem[]>([]);
   const [attachmentsAvailable, setAttachmentsAvailable] = useState(true);
@@ -446,13 +670,14 @@ function EmployeeDashboardContent({
     }, 3000);
   };
 
-  const settingsAreDirty = JSON.stringify(settings) !== savedSettingsSnapshot;
+  const settingsAreDirty =
+    JSON.stringify(getSharedCampaignSettings(settings)) !== savedSettingsSnapshot;
   const handleUpdateSettings = (nextSettings: AISettings) => {
     settingsTouched.current = true;
     setSettings({
       ...nextSettings,
       companyPortfolioWebsite:
-        nextSettings.companyPortfolioWebsite ?? INITIAL_AI_SETTINGS.companyPortfolioWebsite,
+        nextSettings.companyPortfolioWebsite ?? ownerCompanyProfile.companyPortfolioWebsite,
     });
   };
 
@@ -483,11 +708,18 @@ function EmployeeDashboardContent({
           error?: string;
           enabled?: boolean;
           aiSettings?: Partial<AISettings> | null;
+          ownerCompanyProfile?: {
+            companyName?: string;
+            description?: string;
+            website?: string;
+            portfolioWebsite?: string;
+          };
           hasSavedSettings?: boolean;
           location?: string;
           industry?: string;
           timeZone?: string;
           dailyLimit?: number;
+          defaultSendingTimes?: string | null;
           updatedAt?: string | null;
           companyProfiles?: CompanyProfileAttachment[];
           companyProfilesAvailable?: boolean;
@@ -495,11 +727,29 @@ function EmployeeDashboardContent({
         if (!response.ok) throw new Error(data.error || "Could not load Lead Discovery settings.");
         if (!active) return;
         const aiSettings = data.aiSettings ?? {};
+        const companyProfile = {
+          companyName: data.ownerCompanyProfile?.companyName ?? INITIAL_AI_SETTINGS.companyName,
+          companyDescription: data.ownerCompanyProfile?.description ?? INITIAL_AI_SETTINGS.companyDescription,
+          companyWebsite: data.ownerCompanyProfile?.website ?? INITIAL_AI_SETTINGS.companyWebsite,
+          companyPortfolioWebsite:
+            data.ownerCompanyProfile?.portfolioWebsite ?? INITIAL_AI_SETTINGS.companyPortfolioWebsite,
+        };
+        setOwnerCompanyProfile(companyProfile);
+        const workspaceSendingTimes =
+          typeof data.defaultSendingTimes === "string" && data.defaultSendingTimes.trim()
+            ? data.defaultSendingTimes
+            : INITIAL_AI_SETTINGS.sendingTimes;
+        setDefaultSendingTimes(workspaceSendingTimes);
         const requestedDraftCount =
           aiSettings.draftCount ?? data.dailyLimit ?? INITIAL_AI_SETTINGS.draftCount;
         const loadedSettings: AISettings = {
           ...INITIAL_AI_SETTINGS,
           ...aiSettings,
+          ...companyProfile,
+          sendingTimes:
+            typeof aiSettings.sendingTimes === "string" && aiSettings.sendingTimes.trim()
+              ? aiSettings.sendingTimes
+              : workspaceSendingTimes,
           campaignGoalOptions: normalizeCampaignOptions(
             aiSettings.campaignGoalOptions,
             INITIAL_AI_SETTINGS.campaignGoalOptions,
@@ -517,7 +767,7 @@ function EmployeeDashboardContent({
           companyPortfolioWebsite:
             typeof aiSettings.companyPortfolioWebsite === "string"
               ? aiSettings.companyPortfolioWebsite
-              : INITIAL_AI_SETTINGS.companyPortfolioWebsite,
+              : companyProfile.companyPortfolioWebsite,
           draftCount: Number.isInteger(requestedDraftCount)
             ? Math.min(5, Math.max(1, requestedDraftCount))
             : INITIAL_AI_SETTINGS.draftCount,
@@ -536,7 +786,7 @@ function EmployeeDashboardContent({
         if (!settingsTouched.current) setSettings(loadedSettings);
         setCompanyProfiles(data.companyProfiles ?? []);
         setCompanyProfilesAvailable(data.companyProfilesAvailable !== false);
-        setSavedSettingsSnapshot(JSON.stringify(persistedSettings));
+        setSavedSettingsSnapshot(JSON.stringify(getSharedCampaignSettings(persistedSettings)));
         setHasSavedSettings(data.hasSavedSettings === true);
         setSettingsLastSavedAt(data.hasSavedSettings ? data.updatedAt ?? null : null);
         setSettingsLoaded(true);
@@ -779,6 +1029,7 @@ function EmployeeDashboardContent({
     newContact: Omit<ContactRow, "id">
   ) => {
     try {
+      const targetList = savedContactLists.find((list) => list.id === listId);
       const contactWithId = await addListContact(listId, newContact);
       setSavedContactLists((prev) =>
         prev.map((list) =>
@@ -788,6 +1039,10 @@ function EmployeeDashboardContent({
         )
       );
       showToast(`Added ${newContact.name} to saved list.`);
+      await recordActivity(
+        "Contact added to list",
+        targetList ? `Added a contact to "${targetList.name}".` : "Added a contact to a saved list."
+      );
     } catch (addError) {
       showToast(addError instanceof Error ? addError.message : "Could not add the contact.");
     }
@@ -799,6 +1054,7 @@ function EmployeeDashboardContent({
     updates: Partial<ContactRow>
   ) => {
     try {
+      const targetList = savedContactLists.find((list) => list.id === listId);
       await updateListContact(contactId, updates);
       setSavedContactLists((prev) =>
         prev.map((list) =>
@@ -813,6 +1069,10 @@ function EmployeeDashboardContent({
         )
       );
       showToast("Contact updated.");
+      await recordActivity(
+        "Contact updated in list",
+        targetList ? `Updated a contact in "${targetList.name}".` : "Updated a contact in a saved list."
+      );
     } catch (updateError) {
       showToast(updateError instanceof Error ? updateError.message : "Could not update the contact.");
     }
@@ -841,6 +1101,10 @@ function EmployeeDashboardContent({
         )
       );
       showToast(`Removed ${target.name} (${reason}).`);
+      await recordActivity(
+        "Contact removed from list",
+        targetList ? `Removed a contact from "${targetList.name}" (${reason}).` : `Removed a contact from a saved list (${reason}).`
+      );
     } catch (removeError) {
       showToast(removeError instanceof Error ? removeError.message : "Could not remove the contact.");
     }
@@ -870,6 +1134,10 @@ function EmployeeDashboardContent({
         )
       );
       showToast(`Restored ${target.name} to valid contacts.`);
+      await recordActivity(
+        "Filtered contact restored",
+        targetList ? `Restored a filtered contact to "${targetList.name}".` : "Restored a filtered contact to a saved list."
+      );
     } catch (restoreError) {
       showToast(restoreError instanceof Error ? restoreError.message : "Could not restore the contact.");
     }
@@ -897,6 +1165,10 @@ function EmployeeDashboardContent({
       );
       if (target) {
         showToast(`Deleted ${target.name} from filtered list.`);
+        await recordActivity(
+          "Filtered contact deleted",
+          targetList ? `Deleted a filtered contact from "${targetList.name}".` : "Deleted a filtered contact from a saved list."
+        );
       }
     } catch (deleteError) {
       showToast(deleteError instanceof Error ? deleteError.message : "Could not delete the filtered contact.");
@@ -919,7 +1191,7 @@ function EmployeeDashboardContent({
     setSettingsSaving(true);
     try {
       const updatedAt = await persistLeadDiscoverySettings(settings);
-      setSavedSettingsSnapshot(JSON.stringify(settings));
+      setSavedSettingsSnapshot(JSON.stringify(getSharedCampaignSettings(settings)));
       setHasSavedSettings(true);
       setSettingsLastSavedAt(updatedAt);
       showToast("Campaign settings saved.");
@@ -937,24 +1209,45 @@ function EmployeeDashboardContent({
   const handleSaveCampaignPreset = async (name: string) => {
     const preset = await createCampaignPreset(name, settings);
     setCampaignPresets((previous) => [preset, ...previous]);
+    await recordActivity("Campaign preset created", `Created "${preset.name}" as a personal campaign preset.`);
     return preset;
   };
   const handleRenameCampaignPreset = async (id: string, name: string) => {
+    const previousPreset = campaignPresets.find((item) => item.id === id);
     const preset = await renameCampaignPreset(id, name);
     setCampaignPresets((previous) => previous.map((item) => item.id === preset.id ? preset : item));
+    await recordActivity(
+      "Campaign preset renamed",
+      previousPreset
+        ? `Renamed "${previousPreset.name}" to "${preset.name}".`
+        : `Renamed a personal campaign preset to "${preset.name}".`
+    );
     return preset;
   };
   const handleDeleteCampaignPreset = async (id: string) => {
+    const preset = campaignPresets.find((item) => item.id === id);
     await deleteCampaignPreset(id);
     setCampaignPresets((previous) => previous.filter((item) => item.id !== id));
+    await recordActivity(
+      "Campaign preset deleted",
+      preset ? `Deleted personal campaign preset "${preset.name}".` : "Deleted a personal campaign preset."
+    );
   };
   const handleLoadCampaignPreset = (preset: CampaignPreset) => {
     settingsTouched.current = true;
     const presetSettings = {
       ...INITIAL_AI_SETTINGS,
       ...preset.settings,
+      companyName: preset.settings.companyName?.trim() || ownerCompanyProfile.companyName,
+      companyDescription:
+        preset.settings.companyDescription?.trim() || ownerCompanyProfile.companyDescription,
+      companyWebsite: preset.settings.companyWebsite?.trim() || ownerCompanyProfile.companyWebsite,
       companyPortfolioWebsite:
-        preset.settings.companyPortfolioWebsite ?? INITIAL_AI_SETTINGS.companyPortfolioWebsite,
+        preset.settings.companyPortfolioWebsite?.trim() || ownerCompanyProfile.companyPortfolioWebsite,
+      sendingTimes:
+        typeof preset.settings.sendingTimes === "string" && preset.settings.sendingTimes.trim()
+          ? preset.settings.sendingTimes
+          : defaultSendingTimes,
       draftCount: Math.min(5, Math.max(1, preset.settings.draftCount)),
     };
     setSettings({
@@ -970,11 +1263,11 @@ function EmployeeDashboardContent({
         presetSettings.tone
       ),
     });
-    showToast(`Loaded "${preset.name}". Save campaign settings to apply it to the workspace.`);
+    showToast(`Loaded "${preset.name}". Shared campaign controls and your personal company profile are saved separately.`);
   };
 
   const handleGenerateCampaignPreview = async (
-    previewSettings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyWebsite" | "companyPortfolioWebsite">
+    previewSettings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyName" | "companyDescription" | "companyWebsite" | "companyPortfolioWebsite">
   ) => {
     const response = await fetch("/api/campaigns/preview", {
       method: "POST",
@@ -996,12 +1289,13 @@ function EmployeeDashboardContent({
   };
 
   const handleGenerateCampaignInstructions = async (
-    campaignSettings: Pick<AISettings, "goal" | "tone" | "instructions">
+    campaignSettings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyName" | "companyDescription">,
+    presetId: string
   ) => {
     const response = await fetch("/api/campaigns/instructions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(campaignSettings),
+      body: JSON.stringify({ ...campaignSettings, presetId }),
     });
     const data = await response.json() as {
       error?: string;
@@ -1367,7 +1661,8 @@ function EmployeeDashboardContent({
 
   const handleSaveToPendingCheck = async (
     draft: Omit<DraftItem, "id">,
-    attachmentFiles: File[] = []
+    attachmentFiles: File[] = [],
+    campaignPresetId?: string
   ) => {
     let createdDraftId: string | null = null;
     const uploadedStoragePaths: string[] = [];
@@ -1391,7 +1686,10 @@ function EmployeeDashboardContent({
       const response = await fetch("/api/leads/pending", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft),
+        body: JSON.stringify({
+          ...draft,
+          ...(campaignPresetId ? { campaignPresetId } : {}),
+        }),
       });
       const data = await response.json() as {
         error?: string;
@@ -1826,6 +2124,8 @@ function EmployeeDashboardContent({
             settingsLastSavedAt={settingsLastSavedAt}
             campaignPresets={campaignPresets}
             campaignPresetsLoading={campaignPresetsLoading}
+            selectedPresetId={selectedCampaignPresetId}
+            onSelectedPresetChange={setSelectedCampaignPresetId}
             onToast={showToast}
             onSavePreset={handleSaveCampaignPreset}
             onRenamePreset={handleRenameCampaignPreset}
@@ -1846,6 +2146,7 @@ function EmployeeDashboardContent({
         {activeTab === "leads" && (
           <LeadDiscoveryTab
             campaignSettings={settings}
+            campaignPresetId={selectedCampaignPresetId}
             onCreateDraft={handleSaveToPendingCheck}
             onOpenCampaignSettings={() => setActiveTab("setup")}
             onRecordActivity={recordActivity}
@@ -2355,6 +2656,16 @@ function DashboardContent() {
 
   useEffect(() => {
     let active = true;
+    const supabase = createBrowserSupabaseClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event !== "SIGNED_OUT" || !active) return;
+      setSession(null);
+      setCheckingSession(false);
+      router.replace("/login");
+    });
+
     loadSignedInProfile()
       .then((profile) => {
         if (!active) return;
@@ -2370,15 +2681,11 @@ function DashboardContent() {
       });
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
   }, [router]);
 
   const handleSignOut = async () => {
-    try {
-      await recordAccountActivity("Signed out", "Signed out of the AIMail workspace.");
-    } catch (activityError) {
-      console.error("Could not save sign-out activity.", activityError);
-    }
     await signOut();
     router.replace("/login");
     router.refresh();
@@ -2393,7 +2700,7 @@ function DashboardContent() {
   }
 
   if (session.role === "owner") {
-    return <OwnerDashboardContent roleLabel={session.label} onSignOut={handleSignOut} />;
+    return <OwnerDashboardContent roleLabel={session.label} onSignOut={handleSignOut} initialProfile={session} />;
   }
   if (session.role === "admin") {
     return <AdminDashboardContent roleLabel={session.label} onSignOut={handleSignOut} />;

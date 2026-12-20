@@ -30,6 +30,18 @@ export function toDisplayTime(time: string) {
   return `${hour12}:${match[2]} ${period}`;
 }
 
+export function isValidDailySendingTimes(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const times = value.split(",").map((time) => time.trim());
+  const normalizedTimes = times.map(toTimeInputValue);
+  return (
+    times.length >= 1 &&
+    times.length <= 10 &&
+    normalizedTimes.every(Boolean) &&
+    new Set(normalizedTimes).size === normalizedTimes.length
+  );
+}
+
 export function getTimeParts(time: string): TimeParts {
   const [hourText, minute] = (toTimeInputValue(time) || "09:00").split(":");
   const hour24 = Number(hourText);

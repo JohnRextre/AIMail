@@ -50,13 +50,23 @@ Open [http://localhost:3000](http://localhost:3000).
 
 Run `supabase/profile-storage.sql` in the Supabase SQL Editor. It adds the optional, unique Employee ID field and creates a private profile-photo bucket with per-user access policies. Employee IDs can then be entered in **My Profile**; work email continues to come from the signed-in Supabase account. Profile photos support JPG, PNG, and WebP files up to 5 MB.
 
+## Owner campaign defaults
+
+Run `supabase/owner-settings.sql` in the Supabase SQL Editor after `supabase/schema.sql`. It adds owner workspace settings, including company name, website, portfolio website, description, and default daily sending times. Company details prefill Employee Campaign; employees can keep name, website, portfolio, and description overrides in their private campaign presets without changing Owner Settings or other employees' defaults. Owners can ask AI for a factual company description based on the profile attachments, review the suggestion, and save it from this section. Default daily sending times initialize Employee Campaign only when no campaign schedule is saved; saved campaign schedules and personal presets are left unchanged.
+
+## Owner activity logs
+
+Run `supabase/owner-activity-logs.sql` in the Supabase SQL Editor after `supabase/schema.sql`. It lets employees read and add only their own account activity while allowing the Owner to review tracked work events. Owner Activity Logs combines Owner and employee actions with email queue records into one searchable timeline, with sort, person/type, email status, and batch filters; login and logout events are excluded. The migration adds the tracked Owner actions and, if the `supabase_realtime` publication exists, adds `account_activity` so the page can refresh as events are recorded.
+
 ## Draft links and attachments
 
 In Pending Check, employees can insert HTTPS links, use `[Name]`, `[Company]`, and `[Email]` merge fields, and print a draft. Formatting controls are grouped under **Aa**. Merge fields resolve to the draft recipient when saved or approved. Attachments are stored privately in Supabase Storage and support PDF, JPG, and PNG files up to 5 MB each and 10 MB per draft. These files remain part of the draft; they are not sent.
 
-Saved AI Campaign also supports shared company and portfolio websites, plus default company profile attachments. Both websites are given to AI as campaign context and added to new draft bodies so recipients can learn about the company and review its work; uploaded profiles are attached to each new draft. Existing drafts are not changed, and employees can add or remove attachments on individual drafts.
+Saved AI Campaign also supports shared company and portfolio websites, plus default company profile attachments. Both websites are given to AI as campaign context and added to new draft bodies so recipients can learn about the company and review its work; Owner profile files are attached to new drafts by default. Employees can copy those files into a personal campaign preset, then replace or remove files for that preset without changing Owner Settings or another employee's defaults. Existing drafts are not changed, and employees can still add or remove attachments on individual drafts.
 
 Run `supabase/draft-attachments.sql` in the Supabase SQL Editor after `supabase/schema.sql`. It creates the attachment metadata table, private bucket, and access policies. Apply it to the active Supabase project before uploading; otherwise Storage will reject uploads with a row-level security error. The script is safe to rerun after policy updates.
+
+For shared company profile files, run `supabase/draft-attachments.sql` and `supabase/company-profile-attachments.sql` after `supabase/schema.sql`; run `supabase/campaign-setup-features.sql` after `supabase/schema.sql` and `supabase/lead-discovery-scheduler.sql`, and run `supabase/owner-settings.sql` after `supabase/schema.sql`. Finish with `supabase/company-profile-scopes.sql`; it adds personal preset copies, makes Owner defaults writable only by Owners/System Admins, and attaches the selected preset's files to new drafts. Apply these migrations before using the Owner attachment manager or employee preset customization.
 
 
 ## Lead Discovery API setup

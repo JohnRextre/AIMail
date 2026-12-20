@@ -84,3 +84,33 @@ export async function sendTeamInvite(
     throw new Error(result.error || "Could not send the invite.");
   }
 }
+
+export async function updateTeamMember(
+  user: AdminUserAccount
+) {
+  const response = await fetch("/api/team-members", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      accessSummary: user.accessSummary,
+      statusReason: user.statusReason,
+    }),
+  });
+  const result = await response.json() as { error?: string };
+  if (!response.ok) throw new Error(result.error || "Could not update the team member.");
+}
+
+export async function removeTeamMember(id: string) {
+  const response = await fetch("/api/team-members", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  const result = await response.json() as { error?: string };
+  if (!response.ok) throw new Error(result.error || "Could not remove the team member.");
+}

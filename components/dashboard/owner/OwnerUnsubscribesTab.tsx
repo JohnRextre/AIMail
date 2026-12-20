@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Activity, Search, ShieldCheck, UserX } from "lucide-react";
 import { PaginationFooter } from "../PaginationFooter";
 import { OwnerSelect, type OwnerSelectOption } from "./OwnerSelect";
-import { OWNER_UNSUBSCRIBES, type UnsubscribeReason } from "../types";
+import type { UnsubscribeItem, UnsubscribeReason } from "../types";
 
 type ReasonFilter = "All" | UnsubscribeReason;
 type SortFilter = "newest" | "oldest" | "email" | "company";
@@ -32,7 +32,11 @@ const REASON_STYLES: Record<UnsubscribeReason, string> = {
   "Invalid / Bounced": "border-red-200 bg-red-100 text-red-600",
 };
 
-export function OwnerUnsubscribesTab() {
+export function OwnerUnsubscribesTab({
+  blockedContacts,
+}: {
+  blockedContacts: UnsubscribeItem[];
+}) {
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState<ReasonFilter>("All");
   const [showCount, setShowCount] = useState(10);
@@ -40,7 +44,7 @@ export function OwnerUnsubscribesTab() {
   const [page, setPage] = useState(1);
 
   const query = search.trim().toLowerCase();
-  const filtered = OWNER_UNSUBSCRIBES.filter((item) => {
+  const filtered = blockedContacts.filter((item) => {
     const matchesSearch =
       item.email.toLowerCase().includes(query) ||
       item.company.toLowerCase().includes(query);
@@ -69,8 +73,8 @@ export function OwnerUnsubscribesTab() {
 
   const countForReason = (reason: ReasonFilter) =>
     reason === "All"
-      ? OWNER_UNSUBSCRIBES.length
-      : OWNER_UNSUBSCRIBES.filter((item) => item.reason === reason).length;
+      ? blockedContacts.length
+      : blockedContacts.filter((item) => item.reason === reason).length;
 
   const resetPage = () => setPage(1);
 
@@ -101,7 +105,7 @@ export function OwnerUnsubscribesTab() {
           </div>
           <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white sm:ml-auto">
             <Activity className="h-3.5 w-3.5 text-purple-200" />
-            {OWNER_UNSUBSCRIBES.length} protected contacts
+            {blockedContacts.length} protected contacts
           </span>
         </div>
       </header>

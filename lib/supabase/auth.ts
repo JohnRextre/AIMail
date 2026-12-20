@@ -13,6 +13,7 @@ export type SignedInProfile = {
   email: string;
   phone: string;
   department: string;
+  title: string;
   photo: string | null;
   photoPath: string | null;
   photoError: string | null;
@@ -43,7 +44,7 @@ export async function loadSignedInProfile(): Promise<SignedInProfile | null> {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, full_name, email, first_name, last_name, phone, department, employee_id, photo_url")
+    .select("role, full_name, email, first_name, last_name, phone, department, title, employee_id, photo_url")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -72,6 +73,7 @@ export async function loadSignedInProfile(): Promise<SignedInProfile | null> {
     email: user.email ?? profile?.email ?? "",
     phone: profile?.phone ?? "",
     department: profile?.department ?? "",
+    title: profile?.title ?? "",
     photo,
     photoPath,
     photoError,
@@ -111,13 +113,14 @@ export async function changeSignedInPassword(currentPassword: string, newPasswor
 }
 
 export async function updateEmployeeProfile(input: {
-  firstName: string; lastName: string; employeeId: string; phone: string; department: string; photoFile: File | null; photoRemoved: boolean;
+  firstName: string; lastName: string; employeeId: string; phone: string; department: string; title?: string; photoFile: File | null; photoRemoved: boolean;
 }) {
   const firstName = input.firstName.trim();
   const lastName = input.lastName.trim();
   const employeeId = input.employeeId.trim();
   const phone = input.phone.trim();
   const department = input.department.trim();
+  const title = (input.title ?? "").trim();
   if (!firstName || firstName.length > 80) throw new Error("First name is required and must be 80 characters or fewer.");
   if (!lastName || lastName.length > 80) throw new Error("Last name is required and must be 80 characters or fewer.");
   if (employeeId.length > 50) throw new Error("Employee ID must be 50 characters or fewer.");
@@ -141,7 +144,7 @@ export async function updateEmployeeProfile(input: {
     if (error) throw new Error(`Could not upload the profile photo: ${error.message}`);
     photoPath = uploadedPhotoPath;
   } else if (input.photoRemoved) photoPath = null;
-  const { data, error } = await supabase.from("profiles").update({ first_name: firstName, last_name: lastName, full_name: `${firstName} ${lastName}`, employee_id: employeeId || null, phone, department, photo_url: photoPath }).eq("id", user.id).select("id").maybeSingle();
+  const { data, error } = await supabase.from("profiles").update({ first_name: firstName, last_name: lastName, full_name: `${firstName} ${lastName}`, employee_id: employeeId || null, phone, department, title, photo_url: photoPath }).eq("id", user.id).select("id").maybeSingle();
   if (error || !data) {
     let message = error ? (error.code === "23505" ? "That Employee ID is already in use." : `Could not save your profile: ${error.message}`) : "Your workspace profile was not found.";
     if (uploadedPhotoPath) {

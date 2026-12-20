@@ -10,11 +10,9 @@ import {
   Clock,
   ChevronRight,
   Layers,
-  Send,
   UserPlus,
-  UserX,
 } from "lucide-react";
-import type { OwnerTab } from "../types";
+import type { OwnerCampaignItem, OwnerTab, QueueLogItem } from "../types";
 
 type DateRangeKey = "7d" | "30d" | "1y";
 
@@ -24,38 +22,6 @@ interface TrendPoint {
   checked: number;
   sent: number;
 }
-
-const TREND_DATA: Record<DateRangeKey, TrendPoint[]> = {
-  "7d": [
-    { label: "Mon", date: "Mon, Nov 23", checked: 28, sent: 24 },
-    { label: "Tue", date: "Tue, Nov 24", checked: 32, sent: 29 },
-    { label: "Wed", date: "Wed, Nov 25", checked: 36, sent: 32 },
-    { label: "Thu", date: "Thu, Nov 26", checked: 30, sent: 27 },
-    { label: "Fri", date: "Fri, Nov 27", checked: 40, sent: 36 },
-    { label: "Sat", date: "Sat, Nov 28", checked: 26, sent: 22 },
-    { label: "Sun", date: "Sun, Nov 29", checked: 20, sent: 16 },
-  ],
-  "30d": [
-    { label: "W1", date: "Nov 1–7", checked: 95, sent: 86 },
-    { label: "W2", date: "Nov 8–14", checked: 110, sent: 98 },
-    { label: "W3", date: "Nov 15–21", checked: 128, sent: 115 },
-    { label: "W4", date: "Nov 22–28", checked: 152, sent: 139 },
-  ],
-  "1y": [
-    { label: "Jan", date: "Jan 2026", checked: 328, sent: 294 },
-    { label: "Feb", date: "Feb 2026", checked: 352, sent: 318 },
-    { label: "Mar", date: "Mar 2026", checked: 386, sent: 351 },
-    { label: "Apr", date: "Apr 2026", checked: 371, sent: 337 },
-    { label: "May", date: "May 2026", checked: 405, sent: 369 },
-    { label: "Jun", date: "Jun 2026", checked: 428, sent: 392 },
-    { label: "Jul", date: "Jul 2026", checked: 446, sent: 410 },
-    { label: "Aug", date: "Aug 2026", checked: 418, sent: 384 },
-    { label: "Sep", date: "Sep 2026", checked: 463, sent: 429 },
-    { label: "Oct", date: "Oct 2026", checked: 492, sent: 456 },
-    { label: "Nov", date: "Nov 2026", checked: 525, sent: 487 },
-    { label: "Dec", date: "Dec 2026", checked: 548, sent: 512 },
-  ],
-};
 
 type OwnerAlertPreview = {
   icon: typeof CheckCircle2;
@@ -68,10 +34,10 @@ type OwnerAlertPreview = {
 };
 
 function getAlertDetails(action: string): string {
-  if (action === "View Activity Logs") return "The 9:00 AM sending batch finished successfully. All 10 approved contacts received their email and no delivery errors were reported.";
-  if (action === "View Blocked List") return "Two recipient addresses returned delivery failures. They were automatically added to the blocked list so future campaigns will not send to them.";
-  if (action === "View Queue") return "The next batch is prepared with 7 contacts ready to send. Three additional contacts still need employee approval before they can be included.";
-  return "The Clinic Booking Push campaign completed its full outreach list. All 20 contacts were reached and the campaign is now marked completed.";
+  if (action === "View Activity Logs") return "Activity totals are calculated from the latest queue records stored in the workspace.";
+  if (action === "View Blocked List") return "Protected contacts are read from the workspace suppression list and are excluded from future sending.";
+  if (action === "View Queue") return "Queued and pending draft totals are calculated from live queue and draft records.";
+  return "This notice reflects live workspace activity.";
 }
 
 function buildSmoothPath(
@@ -111,9 +77,20 @@ function buildAreaPath(
 interface OwnerOverviewTabProps {
   onTabChange: (tab: OwnerTab) => void;
   onInviteEmployee: () => void;
+  queueLogs: QueueLogItem[];
+  campaigns: OwnerCampaignItem[];
+  waitingForCheck: number;
+  blockedCount: number;
 }
 
-export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOverviewTabProps) {
+export function OwnerOverviewTab({
+  onTabChange,
+  onInviteEmployee,
+  queueLogs,
+  campaigns,
+  waitingForCheck,
+  blockedCount,
+}: OwnerOverviewTabProps) {
   const [range, setRange] = useState<DateRangeKey>("7d");
   const [tooltip, setTooltip] = useState<{
     index: number;
@@ -121,10 +98,61 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
   } | null>(null);
   const [selectedAlert, setSelectedAlert] = useState<OwnerAlertPreview | null>(null);
 
-  const trend = TREND_DATA[range];
+  const now = new Date();
+  const trend: TrendPoint[] = range === "7d"
+    ? Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(now);
+        date.setDate(now.getDate() - (6 - index));
+        const key = date.toDateString();
+        const dayLogs = queueLogs.filter((log) => {
+          const logDate = new Date(log.sortAt ?? log.timestamp ?? "");
+          return !Number.isNaN(logDate.getTime()) && logDate.toDateString() === key;
+        });
+        return {
+          label: date.toLocaleDateString(undefined, { weekday: "short" }),
+          date: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+          checked: dayLogs.filter((log) => log.status !== "Failed").length,
+          sent: dayLogs.filter((log) => log.status === "Sent").length,
+        };
+      })
+    : range === "30d"
+      ? Array.from({ length: 4 }, (_, index) => {
+          const start = new Date(now);
+          start.setDate(now.getDate() - (28 - index * 7));
+          const end = new Date(start);
+          end.setDate(start.getDate() + 6);
+          const weekLogs = queueLogs.filter((log) => {
+            const logDate = new Date(log.sortAt ?? log.timestamp ?? "");
+            return !Number.isNaN(logDate.getTime()) && logDate >= start && logDate <= end;
+          });
+          return {
+            label: `W${index + 1}`,
+            date: `${start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}–${end.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`,
+            checked: weekLogs.filter((log) => log.status !== "Failed").length,
+            sent: weekLogs.filter((log) => log.status === "Sent").length,
+          };
+        })
+      : Array.from({ length: 12 }, (_, index) => {
+          const monthDate = new Date(now.getFullYear(), now.getMonth() - (11 - index), 1);
+          const monthLogs = queueLogs.filter((log) => {
+            const logDate = new Date(log.sortAt ?? log.timestamp ?? "");
+            return !Number.isNaN(logDate.getTime())
+              && logDate.getFullYear() === monthDate.getFullYear()
+              && logDate.getMonth() === monthDate.getMonth();
+          });
+          return {
+            label: monthDate.toLocaleDateString(undefined, { month: "short" }),
+            date: monthDate.toLocaleDateString(undefined, { month: "long", year: "numeric" }),
+            checked: monthLogs.filter((log) => log.status !== "Failed").length,
+            sent: monthLogs.filter((log) => log.status === "Sent").length,
+          };
+        });
   const W = 480;
   const H = 120;
   const maxY = range === "7d" ? 50 : range === "30d" ? 180 : 600;
+  const queuedCount = queueLogs.filter((log) => log.status === "Approved / Queued").length;
+  const sentCount = queueLogs.filter((log) => log.status === "Sent").length;
+  const runningCampaignCount = campaigns.filter((campaign) => campaign.status === "Running").length;
 
   const checkedPoints = trend.map((p, i) => ({ x: i, y: p.checked }));
   const sentPoints = trend.map((p, i) => ({ x: i, y: p.sent }));
@@ -150,14 +178,18 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
                 Company Outreach Status
               </p>
               <p className="mt-1 text-lg font-bold leading-snug text-white sm:text-xl">
-                Active — Campaigns Running
+                {runningCampaignCount > 0
+                  ? `Active — ${runningCampaignCount} ${runningCampaignCount === 1 ? "Campaign" : "Campaigns"} Running`
+                  : "Active — No Campaigns Running"}
               </p>
               <p className="mt-2 text-sm leading-relaxed text-purple-200">
-                Next Batch:{" "}
-                <span className="font-semibold text-white">
-                  1:00 PM Today
-                </span>{" "}
-                · 10 contacts ready · 30–90s natural delay active
+                {queuedCount > 0
+                  ? `${queuedCount} approved ${queuedCount === 1 ? "email" : "emails"} waiting in the send queue`
+                  : "No approved emails are currently waiting"}
+                {" · "}
+                {waitingForCheck} pending {waitingForCheck === 1 ? "draft" : "drafts"} for review
+                {" · "}
+                {blockedCount} protected contacts
               </p>
             </div>
           </div>
@@ -169,20 +201,6 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
             >
               <UserPlus className="h-3.5 w-3.5" />
               Invite Employee
-            </button>
-            <button
-              type="button"
-              onClick={() => onTabChange("campaigns")}
-              className="min-h-11 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              View Campaigns
-            </button>
-            <button
-              type="button"
-              onClick={() => onTabChange("queue")}
-              className="min-h-11 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              View Activity Logs
             </button>
           </div>
         </div>
@@ -427,30 +445,8 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
             <button type="button" onClick={() => onTabChange("campaigns")} className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-bold text-[#6D28D9] hover:bg-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500">View Campaigns <ChevronRight className="h-3.5 w-3.5" /></button>
           </div>
           <div className="divide-y divide-[#F1EDF5] p-4 sm:p-5">
-            {[
-              {
-                employee: "Maria Santos",
-                campaign: "Bulacan Retail Outreach — Dec 2026",
-                sent: 24,
-                total: 30,
-                status: "Running" as const,
-              },
-              {
-                employee: "Ana Reyes",
-                campaign: "Clinic Booking Push — Dec 2026",
-                sent: 18,
-                total: 20,
-                status: "Completed" as const,
-              },
-              {
-                employee: "Carlo Mendez",
-                campaign: "Logistics & Fleet Pilot — Dec 2026",
-                sent: 5,
-                total: 15,
-                status: "Waiting for Check" as const,
-              },
-            ].map((row) => {
-              const pct = Math.round((row.sent / row.total) * 100);
+            {(campaigns.length > 0 ? campaigns.slice(0, 3) : []).map((row) => {
+              const pct = row.total > 0 ? Math.round((row.sent / row.total) * 100) : 0;
               const statusColor =
                 row.status === "Running"
                   ? "bg-emerald-100 text-emerald-700"
@@ -458,14 +454,14 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
                     ? "bg-purple-100 text-[#6D28D9]"
                     : "bg-amber-100 text-amber-700";
               return (
-                <div key={row.campaign} className="py-3.5 first:pt-0 last:pb-0">
+                <div key={row.id} className="py-3.5 first:pt-0 last:pb-0">
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-xs font-semibold text-[#14092A]">
-                        {row.employee}
+                        {row.createdBy}
                       </p>
                       <p className="mt-0.5 text-[11px] text-[#475569] leading-snug">
-                        {row.campaign}
+                        {row.name}
                       </p>
                     </div>
                     <span
@@ -498,26 +494,20 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
             <button type="button" onClick={() => onTabChange("queue")} className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-bold text-[#6D28D9] hover:bg-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500">View Activity Logs <ChevronRight className="h-3.5 w-3.5" /></button>
           </div>
           <div className="divide-y divide-[#F1EDF5] p-4 sm:p-5">
-            {[
-              {
-                window: "9:00 AM Batch",
-                limit: 10,
-                sent: 10,
-                status: "Done" as const,
-              },
-              {
-                window: "1:00 PM Batch",
-                limit: 10,
-                sent: 7,
-                status: "Pending" as const,
-              },
-              {
-                window: "4:00 PM Batch",
-                limit: 10,
-                sent: 0,
-                status: "Upcoming" as const,
-              },
-            ].map((b) => {
+            {["9:00 AM Batch", "1:00 PM Batch", "4:00 PM Batch"].map((windowName) => {
+              const batchLogs = queueLogs.filter((log) => log.scheduledBatch === windowName);
+              const sent = batchLogs.filter((log) => log.status === "Sent").length;
+              const queued = batchLogs.filter((log) => log.status === "Approved / Queued").length;
+              const b = {
+                window: windowName,
+                limit: Math.max(10, batchLogs.length),
+                sent,
+                status: sent > 0
+                  ? ("Done" as const)
+                  : queued > 0
+                    ? ("Pending" as const)
+                    : ("Upcoming" as const),
+              };
               const pct = Math.round((b.sent / b.limit) * 100);
               const statusClr =
                 b.status === "Done"
@@ -566,71 +556,6 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
         </div>
       </div>
 
-      {/* Quick Stats Row is already shown at the top of the Owner workspace. */}
-      <div className="hidden grid-cols-2 gap-4 lg:grid-cols-4">
-        {[
-          {
-            label: "Total Sent This Week",
-            value: "186",
-            sub: "+18% vs last week",
-            icon: Send,
-            color: "text-emerald-600",
-            bg: "bg-emerald-100",
-            border: "border-t-emerald-500",
-          },
-          {
-            label: "Active Campaigns",
-            value: "2",
-            sub: "Running right now",
-            icon: Layers,
-            color: "text-[#6D28D9]",
-            bg: "bg-purple-100",
-            border: "border-t-[#6D28D9]",
-          },
-          {
-            label: "Waiting for Check",
-            value: "2",
-            sub: "Needs employee review",
-            icon: Clock,
-            color: "text-amber-600",
-            bg: "bg-amber-100",
-            border: "border-t-amber-500",
-          },
-          {
-            label: "Unsubscribes / Bounces",
-            value: "10",
-            sub: "Auto-blocked from future sends",
-            icon: UserX,
-            color: "text-slate-500",
-            bg: "bg-slate-100",
-            border: "border-t-slate-400",
-          },
-        ].map((stat) => {
-          const Icon = stat.icon;
-          return (
-            <div
-              key={stat.label}
-              className={`rounded-2xl border border-purple-100/80 border-t-4 ${stat.border} bg-white p-4 shadow-sm`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#475569]">
-                  {stat.label}
-                </span>
-                <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg ${stat.bg} ${stat.color}`}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-              </div>
-              <p className="mt-2 text-2xl font-bold text-[#14092A]">
-                {stat.value}
-              </p>
-              <p className="mt-0.5 text-[11px] text-[#475569]">{stat.sub}</p>
-            </div>
-          );
-        })}
-      </div>
-
       {/* Recent Alerts */}
       <div className="overflow-hidden rounded-[1.6rem] border border-[#E8E1F2] bg-white shadow-[0_12px_34px_rgba(20,9,42,0.07)]">
         <div className="flex flex-col gap-2 border-b border-[#EEE8F5] bg-[#FCFAFF] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -643,8 +568,8 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
               icon: CheckCircle2,
               color: "text-emerald-500",
               iconBg: "bg-emerald-50",
-              msg: "9:00 AM Batch completed — 10 emails sent with 100% delivery.",
-              time: "Today, 9:34 AM",
+              msg: `${sentCount} emails sent across the workspace.`,
+              time: "Live workspace data",
               action: "View Activity Logs",
               tab: "queue" as OwnerTab,
             },
@@ -652,8 +577,8 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
               icon: AlertTriangle,
               color: "text-amber-500",
               iconBg: "bg-amber-50",
-              msg: '2 emails failed delivery (bounced addresses). Added to Unsubscribes & Bounces.',
-              time: "Today, 9:35 AM",
+              msg: `${blockedCount} protected contacts are blocked from future sends.`,
+              time: "Live workspace data",
               action: "View Blocked List",
               tab: "bounces" as OwnerTab,
             },
@@ -661,19 +586,10 @@ export function OwnerOverviewTab({ onTabChange, onInviteEmployee }: OwnerOvervie
               icon: Clock,
               color: "text-[#6D28D9]",
               iconBg: "bg-purple-50",
-              msg: "1:00 PM Batch is queued — 7 contacts ready, 3 pending approval.",
-              time: "Today, 12:30 PM",
+              msg: `${queuedCount} approved emails are queued and ${waitingForCheck} drafts need review.`,
+              time: "Live workspace data",
               action: "View Queue",
               tab: "queue" as OwnerTab,
-            },
-            {
-              icon: CheckCircle2,
-              color: "text-emerald-500",
-              iconBg: "bg-emerald-50",
-              msg: '"Clinic Booking Push — Dec 2026" campaign completed. All 20 contacts reached.',
-              time: "Nov 27, 4:45 PM",
-              action: "View Campaigns",
-              tab: "campaigns" as OwnerTab,
             },
           ].map((alert, i) => {
             const Icon = alert.icon;

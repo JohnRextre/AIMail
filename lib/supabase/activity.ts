@@ -1,4 +1,9 @@
-import type { AccountActivity, QueueLogItem, QueueStatus } from "@/components/dashboard/types";
+import type {
+  AccountActivity,
+  OwnerAccountActivity,
+  QueueLogItem,
+  QueueStatus,
+} from "@/components/dashboard/types";
 import { createClient } from "@/lib/supabase/client";
 
 type QueueItemRecord = {
@@ -24,10 +29,46 @@ type AccountActivityRecord = {
   created_at: string;
 };
 
+type OwnerAccountActivityRecord = AccountActivityRecord & {
+  user_id: string;
+};
+
 const QUEUE_ITEM_COLUMNS =
   "id, draft_id, recipient, email, company, subject, body, scheduled_batch, status, sent_at, failure_reason, checked_by, created_at";
 const ACCOUNT_ACTIVITY_COLUMNS = "id, action, detail, created_at";
+const OWNER_ACCOUNT_ACTIVITY_COLUMNS = "id, user_id, action, detail, created_at";
 const QUEUE_STATUSES: QueueStatus[] = ["Approved / Queued", "Sent", "Failed"];
+const OWNER_VISIBLE_ACTIVITY_ACTIONS = new Set([
+  "Contact list saved",
+  "Contact list deleted",
+  "Contact list renamed",
+  "Contact added to list",
+  "Contact updated in list",
+  "Contact removed from list",
+  "Filtered contact restored",
+  "Filtered contact deleted",
+  "Campaign settings updated",
+  "Campaign preset created",
+  "Campaign preset renamed",
+  "Campaign preset deleted",
+  "Company profile updated",
+  "Company profile attachment added",
+  "Company profile attachment removed",
+  "Workspace settings updated",
+  "Employee invited",
+  "Employee access updated",
+  "Employee removed",
+  "Owner profile updated",
+  "Draft updated",
+  "Draft removed",
+  "Drafts removed",
+  "Saved draft to library",
+  "Saved draft removed",
+  "Saved draft updated",
+  "Draft created",
+  "Draft returned to Pending Check",
+  "Queued draft updated",
+]);
 
 function formatActivityTime(value: string) {
   const date = new Date(value);
@@ -181,6 +222,85 @@ export async function fetchAccountActivity(): Promise<AccountActivity[]> {
 
   if (error) throw new Error(`Could not load account events: ${error.message}`);
   return ((data ?? []) as AccountActivityRecord[]).map(mapAccountActivity);
+}
+
+export async function fetchOwnerWorkActivity(): Promise<OwnerAccountActivity[]> {
+  const supabase = createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw new Error(`Could not verify your account: ${authError.message}`);
+  if (!user) throw new Error("Sign in again before viewing employee activity.");
+
+  const { data: currentProfile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profileError) throw new Error(`Could not verify workspace role: ${profileError.message}`);
+  if (currentProfile?.role !== "Owner") {
+    throw new Error("Only the workspace owner can view employee activity.");
+  }
+
+  const { data: peopleProfiles, error: peopleError } = await supabase
+    .from("profiles")
+    .select("id, full_name, role")
+    .in("role", ["Employee", "Owner"]);
+  if (peopleError) throw new Error(`Could not load workspace profiles: ${peopleError.message}`);
+
+  const people = new Map<string, { name: string; role: "Owner" | "Employee" }>();
+  for (const profile of peopleProfiles ?? []) {
+    if (profile.role !== "Owner" && profile.role !== "Employee") continue;
+    people.set(profile.id, {
+      name: profile.full_name?.trim() || profile.role,
+      role: profile.role,
+    });
+  }
+  const personIds = Array.from(people.keys());
+  if (personIds.length === 0) return [];
+
+  const [trackedResult, leadSearchResult] = await Promise.all([
+    supabase
+      .from("account_activity")
+      .select(OWNER_ACCOUNT_ACTIVITY_COLUMNS)
+      .in("user_id", personIds)
+      .in("action", Array.from(OWNER_VISIBLE_ACTIVITY_ACTIONS))
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("account_activity")
+      .select(OWNER_ACCOUNT_ACTIVITY_COLUMNS)
+      .in("user_id", personIds)
+      .like("action", "Lead Discovery search%")
+      .order("created_at", { ascending: false })
+      .limit(500),
+  ]);
+  if (trackedResult.error) {
+    throw new Error(`Could not load employee work activity: ${trackedResult.error.message}`);
+  }
+  if (leadSearchResult.error) {
+    throw new Error(`Could not load Lead Discovery activity: ${leadSearchResult.error.message}`);
+  }
+
+  const records = [
+    ...((trackedResult.data ?? []) as OwnerAccountActivityRecord[]),
+    ...((leadSearchResult.data ?? []) as OwnerAccountActivityRecord[]),
+  ].sort((first, second) =>
+    Date.parse(second.created_at) - Date.parse(first.created_at)
+  ).slice(0, 500);
+
+  return records.flatMap((record) => {
+    const person = people.get(record.user_id);
+    if (!person) return [];
+    return [{
+      ...mapAccountActivity(record),
+      actorId: record.user_id,
+      actorName: person.name,
+      actorRole: person.role,
+    }];
+  });
 }
 
 export async function recordAccountActivity(action: string, detail: string) {

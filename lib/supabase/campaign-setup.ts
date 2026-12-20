@@ -1,5 +1,7 @@
 import type { AISettings, CampaignPreset } from "@/components/dashboard/types";
-import { DEFAULT_COMPANY_PORTFOLIO_WEBSITE } from "@/lib/campaign-defaults";
+import {
+  normalizeHttpsWebsite,
+} from "@/lib/campaign-defaults";
 import { createClient } from "@/lib/supabase/client";
 
 type CampaignPresetRecord = {
@@ -15,9 +17,10 @@ function mapPreset(record: CampaignPresetRecord): CampaignPreset {
     name: record.name,
     settings: {
       ...record.settings,
+      companyName: record.settings.companyName ?? "",
+      companyDescription: record.settings.companyDescription ?? "",
       companyWebsite: record.settings.companyWebsite ?? "",
-      companyPortfolioWebsite:
-        record.settings.companyPortfolioWebsite ?? DEFAULT_COMPANY_PORTFOLIO_WEBSITE,
+      companyPortfolioWebsite: record.settings.companyPortfolioWebsite ?? "",
     },
     updatedAt: record.updated_at,
   };
@@ -54,10 +57,43 @@ export async function createCampaignPreset(
     throw new Error("Preset name is required and must be 80 characters or fewer.");
   }
 
+  const companyName = settings.companyName.trim();
+  const companyDescription = settings.companyDescription.trim();
+  const rawCompanyWebsite = settings.companyWebsite.trim();
+  const companyWebsite = rawCompanyWebsite ? normalizeHttpsWebsite(rawCompanyWebsite) : "";
+  const rawPortfolioWebsite = settings.companyPortfolioWebsite.trim();
+  const companyPortfolioWebsite = rawPortfolioWebsite
+    ? normalizeHttpsWebsite(rawPortfolioWebsite)
+    : "";
+  if (companyName.length > 120 || companyDescription.length > 2000) {
+    throw new Error("Keep the company name to 120 characters and description to 2,000 characters.");
+  }
+  if (
+    rawCompanyWebsite.length > 512 ||
+    (rawCompanyWebsite && !companyWebsite) ||
+    Boolean(companyWebsite && companyWebsite.length > 512)
+  ) {
+    throw new Error("Enter a valid HTTPS company website (512 characters or fewer).");
+  }
+  if (
+    rawPortfolioWebsite.length > 512 ||
+    (rawPortfolioWebsite && !companyPortfolioWebsite) ||
+    Boolean(companyPortfolioWebsite && companyPortfolioWebsite.length > 512)
+  ) {
+    throw new Error("Enter a valid HTTPS company portfolio website (512 characters or fewer).");
+  }
+  const settingsToSave = {
+    ...settings,
+    companyName,
+    companyDescription,
+    companyWebsite: companyWebsite || "",
+    companyPortfolioWebsite: companyPortfolioWebsite || "",
+  };
+
   const { supabase, userId } = await getSignedInUserId();
   const { data, error } = await supabase
     .from("campaign_presets")
-    .insert({ user_id: userId, name: trimmedName, settings })
+    .insert({ user_id: userId, name: trimmedName, settings: settingsToSave })
     .select("id, name, settings, updated_at")
     .single();
 

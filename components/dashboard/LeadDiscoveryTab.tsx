@@ -34,9 +34,14 @@ import { OwnerSelect, type OwnerSelectOption } from "./owner/OwnerSelect";
 interface LeadDiscoveryTabProps {
   campaignSettings: Pick<
     AISettings,
-    "goal" | "tone" | "instructions" | "companyWebsite" | "companyPortfolioWebsite" | "leadDiscoveryRules"
+    "goal" | "tone" | "instructions" | "companyName" | "companyDescription" | "companyWebsite" | "companyPortfolioWebsite" | "leadDiscoveryRules"
   >;
-  onCreateDraft: (draft: Omit<DraftItem, "id">) => Promise<boolean>;
+  campaignPresetId: string;
+  onCreateDraft: (
+    draft: Omit<DraftItem, "id">,
+    attachmentFiles?: File[],
+    campaignPresetId?: string
+  ) => Promise<boolean>;
   onOpenCampaignSettings: () => void;
   onRecordActivity: (action: string, detail: string) => Promise<void>;
 }
@@ -479,6 +484,7 @@ function LeadDetailsModal({ lead, saving, saved, onClose, onCreateDraft, onEmail
 
 export function LeadDiscoveryTab({
   campaignSettings,
+  campaignPresetId,
   onCreateDraft,
   onOpenCampaignSettings,
   onRecordActivity,
@@ -729,7 +735,7 @@ export function LeadDiscoveryTab({
         ].filter(Boolean).join("\n"),
         subject: lead.subject,
         body: lead.draftBody,
-      });
+      }, [], campaignPresetId);
       if (saved) setSavedLeadIds((current) => [...current, lead.id]);
     } finally { setSavingLeadId(null); }
   };

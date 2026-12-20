@@ -14,8 +14,6 @@ type BatchFilter =
   | "4:00 PM Batch"
   | "Manual Send";
 
-const QUEUED_ITEMS: QueueLogItem[] = [];
-
 const BATCH_FILTERS: BatchFilter[] = [
   "All",
   "9:00 AM Batch",
@@ -29,7 +27,7 @@ const SHOW_OPTIONS: OwnerSelectOption<number>[] = [5, 10, 20].map((count) => ({
   label: `Show ${count}`,
 }));
 
-export function OwnerSendQueueTab() {
+export function OwnerSendQueueTab({ queuedItems }: { queuedItems: QueueLogItem[] }) {
   const [search, setSearch] = useState("");
   const [batchFilter, setBatchFilter] = useState<BatchFilter>("All");
   const [showCount, setShowCount] = useState(5);
@@ -37,7 +35,7 @@ export function OwnerSendQueueTab() {
   const [activeItem, setActiveItem] = useState<QueueLogItem | null>(null);
 
   const query = search.trim().toLowerCase();
-  const filtered = QUEUED_ITEMS.filter((item) => {
+  const filtered = queuedItems.filter((item) => {
     const matchesSearch =
       !query ||
       [item.recipient, item.email, item.company, item.subject].some((value) =>
@@ -55,8 +53,8 @@ export function OwnerSendQueueTab() {
 
   const countForBatch = (batch: BatchFilter) =>
     batch === "All"
-      ? QUEUED_ITEMS.length
-      : QUEUED_ITEMS.filter((item) => item.scheduledBatch === batch).length;
+      ? queuedItems.length
+      : queuedItems.filter((item) => item.scheduledBatch === batch).length;
 
   const resetPage = () => setPage(1);
 
@@ -84,7 +82,7 @@ export function OwnerSendQueueTab() {
           </div>
           <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white sm:ml-auto">
             <CheckCircle2 className="h-3.5 w-3.5 text-purple-200" />
-            {QUEUED_ITEMS.length} approved &amp; queued
+            {queuedItems.length} approved &amp; queued
           </span>
         </div>
       </header>

@@ -24,6 +24,7 @@ export type OwnerTab =
   | "sendQueue"
   | "bounces"
   | "team"
+  | "reports"
   | "profile"
   | "settings";
 
@@ -90,6 +91,8 @@ export interface CompanyProfileAttachment {
   contentType: string;
   fileSize: number;
   updatedAt: string;
+  isOwnerDefault?: boolean;
+  copiedFromOwner?: boolean;
 }
 
 export interface DraftItem {
@@ -154,6 +157,8 @@ export interface QueueLogItem {
   sortAt?: string;
   failureReason?: string;
   checkedBy?: string;
+  checkedByName?: string;
+  checkedByRole?: "Owner" | "Employee";
   draftId?: string;
   attachments?: DraftAttachment[];
 }
@@ -166,12 +171,20 @@ export interface AccountActivity {
   sortAt?: string;
 }
 
+export interface OwnerAccountActivity extends AccountActivity {
+  actorId: string;
+  actorName: string;
+  actorRole: "Owner" | "Employee";
+}
+
 export interface AISettings {
   goal: string;
   tone: string;
   campaignGoalOptions: string[];
   writingToneOptions: string[];
   instructions: string;
+  companyName: string;
+  companyDescription: string;
   companyWebsite: string;
   companyPortfolioWebsite: string;
   leadDiscoveryRules: string;
@@ -400,6 +413,8 @@ export const INITIAL_AI_SETTINGS: AISettings = {
   writingToneOptions: [...DEFAULT_WRITING_TONE_OPTIONS],
   instructions:
     "Introduce FSudoLab, a Bulacan-based web and software development team. Keep it short and ask for a quick chat.",
+  companyName: "FSudoLab",
+  companyDescription: "",
   companyWebsite: "",
   companyPortfolioWebsite: DEFAULT_COMPANY_PORTFOLIO_WEBSITE,
   leadDiscoveryRules: "",

@@ -3,9 +3,18 @@ import { createClient } from "@/lib/supabase/server";
 
 const RICH_TEXT_MIGRATION_MESSAGE =
   "Run supabase/draft-rich-text.sql in Supabase to enable saved draft formatting.";
+const CAMPAIGN_PROFILE_MIGRATION_MESSAGE =
+  "Run supabase/campaign-setup-features.sql, supabase/draft-attachments.sql, supabase/company-profile-attachments.sql, and supabase/company-profile-scopes.sql in Supabase to attach the selected preset's company profile files.";
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function isMissingRichTextColumn(error: { code?: string } | null) {
   return error?.code === "42703" || error?.code === "PGRST204";
+}
+
+function isMissingPresetColumn(error: { code?: string; message?: string } | null) {
+  return Boolean(error && (error.code === "42703" || error.code === "PGRST204") &&
+    error.message?.includes("campaign_preset_id"));
 }
 
 export async function GET() {
@@ -115,9 +124,28 @@ export async function POST(request: Request) {
   ) {
     return NextResponse.json({ error: "Draft formatting is too large to save." }, { status: 400 });
   }
+  const campaignPresetId =
+    typeof body.campaignPresetId === "string" ? body.campaignPresetId : "";
+  if (body.campaignPresetId !== undefined && !UUID_PATTERN.test(campaignPresetId)) {
+    return NextResponse.json({ error: "Choose a valid personal campaign preset." }, { status: 400 });
+  }
+  if (campaignPresetId) {
+    const { data: preset, error: presetError } = await supabase
+      .from("campaign_presets")
+      .select("id")
+      .eq("id", campaignPresetId)
+      .maybeSingle();
+    if (presetError) {
+      return NextResponse.json({ error: CAMPAIGN_PROFILE_MIGRATION_MESSAGE }, { status: 503 });
+    }
+    if (!preset) {
+      return NextResponse.json({ error: "That personal campaign preset was not found." }, { status: 404 });
+    }
+  }
 
   const draftToInsert = {
     ...draft,
+    ...(campaignPresetId ? { campaign_preset_id: campaignPresetId } : {}),
     category: typeof body.category === "string" ? body.category : null,
     status: "Pending Check",
   };
@@ -161,6 +189,9 @@ export async function POST(request: Request) {
       { error: "A draft for this email already exists. Review Pending Check before adding it again." },
       { status: 409 }
     );
+  }
+  if (isMissingPresetColumn(error)) {
+    return NextResponse.json({ error: CAMPAIGN_PROFILE_MIGRATION_MESSAGE }, { status: 503 });
   }
   if (error || !data) {
     return NextResponse.json({ error: "Could not save the draft to Pending Check." }, { status: 503 });

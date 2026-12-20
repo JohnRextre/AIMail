@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { AISettings } from "@/components/dashboard/types";
-import { toTimeInputValue } from "@/components/dashboard/timeUtils";
+import {
+  isValidDailySendingTimes,
+  toTimeInputValue,
+} from "@/components/dashboard/timeUtils";
 import {
   DEFAULT_COMPANY_PORTFOLIO_WEBSITE,
   normalizeHttpsWebsite,
@@ -80,35 +83,93 @@ export async function GET() {
     .select("id, file_name, content_type, file_size, updated_at")
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });
+  const { error: presetProfileError } = await supabase
+    .from("campaign_preset_profile_attachments")
+    .select("id")
+    .limit(1);
+  const { data: workspaceSettings, error: workspaceSettingsError } = await supabase
+    .from("workspace_settings")
+    .select("company_name, website, portfolio_website, description, sending_window")
+    .eq("id", 1)
+    .maybeSingle();
+  if (workspaceSettingsError) {
+    return NextResponse.json(
+      { error: "Could not load workspace campaign defaults. Apply the updated owner settings SQL first." },
+      { status: 503 }
+    );
+  }
+  const rawOwnerWebsite =
+    typeof workspaceSettings?.website === "string" ? workspaceSettings.website.trim() : "";
+  const ownerWebsite = rawOwnerWebsite ? normalizeHttpsWebsite(rawOwnerWebsite) : "";
+  const rawOwnerPortfolioWebsite =
+    typeof workspaceSettings?.portfolio_website === "string"
+      ? workspaceSettings.portfolio_website.trim()
+      : DEFAULT_COMPANY_PORTFOLIO_WEBSITE;
+  const ownerPortfolioWebsite = rawOwnerPortfolioWebsite
+    ? normalizeHttpsWebsite(rawOwnerPortfolioWebsite)
+    : "";
+  if (
+    (rawOwnerWebsite && !ownerWebsite) ||
+    Boolean(ownerWebsite && ownerWebsite.length > 512) ||
+    (rawOwnerPortfolioWebsite && !ownerPortfolioWebsite) ||
+    Boolean(ownerPortfolioWebsite && ownerPortfolioWebsite.length > 512)
+  ) {
+    return NextResponse.json(
+      { error: "Update the Owner company and portfolio websites to valid HTTPS URLs before using Employee Campaign." },
+      { status: 503 }
+    );
+  }
+  const ownerCompanyProfile = {
+    companyName:
+      typeof workspaceSettings?.company_name === "string" && workspaceSettings.company_name.trim()
+        ? workspaceSettings.company_name.trim()
+        : "FSudoLab",
+    description:
+      typeof workspaceSettings?.description === "string" ? workspaceSettings.description : "",
+    website: ownerWebsite || "",
+    portfolioWebsite: ownerPortfolioWebsite || "",
+  };
+  if (
+    ownerCompanyProfile.companyName.length > 120 ||
+    ownerCompanyProfile.description.length > 2000
+  ) {
+    return NextResponse.json(
+      { error: "Update Owner Settings: keep the company name to 120 characters and description to 2,000 characters." },
+      { status: 503 }
+    );
+  }
   const savedSettings = isRecord(data?.ai_settings) ? data.ai_settings : null;
   const aiSettings = savedSettings
     ? {
         ...savedSettings,
-        companyWebsite: typeof savedSettings.companyWebsite === "string"
-          ? savedSettings.companyWebsite
-          : "",
-        companyPortfolioWebsite: typeof savedSettings.companyPortfolioWebsite === "string"
-          ? savedSettings.companyPortfolioWebsite
-          : DEFAULT_COMPANY_PORTFOLIO_WEBSITE,
+        companyName: ownerCompanyProfile.companyName,
+        companyDescription: ownerCompanyProfile.description,
+        companyWebsite: ownerCompanyProfile.website,
+        companyPortfolioWebsite: ownerCompanyProfile.portfolioWebsite,
       }
     : null;
 
   return NextResponse.json({
     enabled: data?.enabled ?? false,
     aiSettings,
+    ownerCompanyProfile,
     hasSavedSettings: isRecord(data?.ai_settings) && Object.keys(data.ai_settings).length > 0,
-    companyProfilesAvailable: !profileError,
+    companyProfilesAvailable: !profileError && !presetProfileError,
     companyProfiles: (profiles ?? []).map((profile) => ({
       id: profile.id,
       fileName: profile.file_name,
       contentType: profile.content_type,
       fileSize: profile.file_size,
       updatedAt: profile.updated_at,
+      isOwnerDefault: true,
     })),
     location: data?.search_location ?? "Philippines",
     industry: data?.search_industry ?? AUTO_DISCOVERY_INDUSTRY,
     timeZone: data?.time_zone ?? "Asia/Manila",
     dailyLimit: data?.daily_limit ?? 5,
+    defaultSendingTimes: isValidDailySendingTimes(workspaceSettings?.sending_window)
+      ? workspaceSettings.sending_window
+      : null,
     updatedAt: data?.updated_at ?? null,
   });
 }
@@ -137,6 +198,8 @@ export async function PUT(request: Request) {
   }
 
   const settings = body.aiSettings as Partial<AISettings>;
+  const companyNameValue = settings.companyName ?? "";
+  const companyDescriptionValue = settings.companyDescription ?? "";
   const selectedGoal = typeof settings.goal === "string" ? settings.goal : "";
   const selectedTone = typeof settings.tone === "string" ? settings.tone : "";
   const campaignGoalOptions = settings.campaignGoalOptions ??
@@ -181,6 +244,10 @@ export async function PUT(request: Request) {
     !writingToneOptions.includes(settings.tone) ||
     typeof settings.instructions !== "string" ||
     settings.instructions.length > 2000 ||
+    (settings.companyName !== undefined && typeof settings.companyName !== "string") ||
+    (typeof companyNameValue === "string" && companyNameValue.trim().length > 120) ||
+    (settings.companyDescription !== undefined && typeof settings.companyDescription !== "string") ||
+    (typeof companyDescriptionValue === "string" && companyDescriptionValue.length > 2000) ||
     (settings.companyWebsite !== undefined && typeof settings.companyWebsite !== "string") ||
     (typeof websiteValue === "string" && websiteValue.trim().length > 512) ||
     companyWebsite === null ||
@@ -211,17 +278,21 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "One or more campaign settings are invalid." }, { status: 400 });
   }
 
+  const sharedSettings = { ...settings };
+  delete sharedSettings.companyName;
+  delete sharedSettings.companyDescription;
+  delete sharedSettings.companyWebsite;
+  delete sharedSettings.companyPortfolioWebsite;
+
   const { data, error } = await supabase
     .from("lead_discovery_settings")
     .upsert({
       id: 1,
       enabled,
       ai_settings: {
-        ...settings,
+        ...sharedSettings,
         campaignGoalOptions,
         writingToneOptions,
-        companyWebsite,
-        companyPortfolioWebsite,
       },
       search_location: location,
       search_industry: industry,

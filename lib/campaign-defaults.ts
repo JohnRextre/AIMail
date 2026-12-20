@@ -1,5 +1,6 @@
 export const DRAFT_ATTACHMENT_BUCKET = "draft-attachments";
 export const CAMPAIGN_PROFILE_FOLDER = "campaign-defaults";
+export const CAMPAIGN_PRESET_PROFILE_FOLDER = "campaign-presets";
 export const DEFAULT_COMPANY_PORTFOLIO_WEBSITE = "https://portfolio.fsudolab.com/";
 export const MAX_ATTACHMENT_FILE_SIZE = 5 * 1024 * 1024;
 export const MAX_COMPANY_PROFILE_ATTACHMENTS = 3;

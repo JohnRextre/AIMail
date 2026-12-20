@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
 import {
-  CAMPAIGN_PROFILE_FOLDER,
+  CAMPAIGN_PRESET_PROFILE_FOLDER,
   DRAFT_ATTACHMENT_BUCKET,
   MAX_ATTACHMENT_FILE_SIZE,
   MAX_COMPANY_PROFILE_ATTACHMENTS,
@@ -48,16 +48,19 @@ interface CampaignSetupTabProps {
   settingsLastSavedAt: string | null;
   campaignPresets: CampaignPreset[];
   campaignPresetsLoading: boolean;
+  selectedPresetId: string;
+  onSelectedPresetChange: (id: string) => void;
   onToast: (message: string) => void;
   onSavePreset: (name: string) => Promise<CampaignPreset>;
   onRenamePreset: (id: string, name: string) => Promise<CampaignPreset>;
   onDeletePreset: (id: string) => Promise<void>;
   onLoadPreset: (preset: CampaignPreset) => void;
   onGeneratePreview: (
-    settings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyWebsite" | "companyPortfolioWebsite">
+    settings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyName" | "companyDescription" | "companyWebsite" | "companyPortfolioWebsite">
   ) => Promise<CampaignPreviewDraft>;
   onGenerateInstructions: (
-    settings: Pick<AISettings, "goal" | "tone" | "instructions">
+    settings: Pick<AISettings, "goal" | "tone" | "instructions" | "companyName" | "companyDescription">,
+    presetId: string
   ) => Promise<string>;
   companyProfiles: CompanyProfileAttachment[];
   companyProfilesAvailable: boolean;
@@ -96,6 +99,8 @@ export function CampaignSetupTab({
   settingsLastSavedAt,
   campaignPresets,
   campaignPresetsLoading,
+  selectedPresetId,
+  onSelectedPresetChange,
   onToast,
   onSavePreset,
   onRenamePreset,
@@ -118,7 +123,6 @@ export function CampaignSetupTab({
   >("below");
   const [sendingTimePickerMaxHeight, setSendingTimePickerMaxHeight] = useState(0);
   const [sendingTimeError, setSendingTimeError] = useState("");
-  const [selectedPresetId, setSelectedPresetId] = useState("");
   const [presetName, setPresetName] = useState("");
   const [presetBusy, setPresetBusy] = useState(false);
   const [confirmDeletePresetId, setConfirmDeletePresetId] = useState("");
@@ -134,7 +138,13 @@ export function CampaignSetupTab({
   } | null>(null);
   const [profileUploadBusy, setProfileUploadBusy] = useState(false);
   const [profileRemovalBusy, setProfileRemovalBusy] = useState(false);
+  const [profileCustomizeBusy, setProfileCustomizeBusy] = useState(false);
+  const [profilesLoadedForPresetId, setProfilesLoadedForPresetId] = useState<string | null>(null);
+  const [profileOverrideEnabled, setProfileOverrideEnabled] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState("");
   const [profilePreview, setProfilePreview] = useState<CompanyProfileAttachment | null>(null);
+  const profileListLoading =
+    settingsLoaded && profilesLoadedForPresetId !== selectedPresetId;
   const sendingTimeValues = settings.sendingTimes
     .split(",")
     .map((time) => time.trim());
@@ -143,6 +153,8 @@ export function CampaignSetupTab({
     goal: settings.goal,
     tone: settings.tone,
     instructions: settings.instructions,
+    companyName: settings.companyName,
+    companyDescription: settings.companyDescription,
     companyWebsite: settings.companyWebsite,
     companyPortfolioWebsite: settings.companyPortfolioWebsite,
   };
@@ -165,11 +177,66 @@ export function CampaignSetupTab({
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [profilePreview]);
 
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    let active = true;
+    const query = selectedPresetId
+      ? `?presetId=${encodeURIComponent(selectedPresetId)}`
+      : "";
+    fetch(`/api/lead-discovery/settings/profile${query}`)
+      .then(async (response) => {
+        const data = await response.json() as {
+          error?: string;
+          customized?: boolean;
+          profiles?: CompanyProfileAttachment[];
+        };
+        if (!response.ok) throw new Error(data.error || "Could not load company profile attachments.");
+        if (!active) return;
+        setProfileLoadError("");
+        onCompanyProfilesChange(data.profiles ?? []);
+        setProfileOverrideEnabled(data.customized === true);
+      })
+      .catch(async (error) => {
+        if (!active) return;
+        const errorMessage =
+          error instanceof Error ? error.message : "Could not load company profile attachments.";
+        setProfileLoadError(errorMessage);
+        setProfileOverrideEnabled(false);
+        if (!selectedPresetId) {
+          onCompanyProfilesChange([]);
+          return;
+        }
+        try {
+          const fallbackResponse = await fetch("/api/lead-discovery/settings/profile");
+          const fallbackData = await fallbackResponse.json() as {
+            error?: string;
+            profiles?: CompanyProfileAttachment[];
+          };
+          if (!fallbackResponse.ok) {
+            throw new Error(fallbackData.error || "Could not load Owner attachments.");
+          }
+          if (active) onCompanyProfilesChange(fallbackData.profiles ?? []);
+        } catch (fallbackError) {
+          if (!active) return;
+          onCompanyProfilesChange([]);
+          setProfileLoadError(
+            `${errorMessage} ${fallbackError instanceof Error ? fallbackError.message : "Could not load Owner attachments."}`
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setProfilesLoadedForPresetId(selectedPresetId);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedPresetId, settingsLoaded, onCompanyProfilesChange]);
+
   const handleSavePreset = async () => {
     setPresetBusy(true);
     try {
       const preset = await onSavePreset(presetName);
-      setSelectedPresetId(preset.id);
+      onSelectedPresetChange(preset.id);
       setPresetName(preset.name);
       onToast(`Saved preset "${preset.name}".`);
     } catch (error) {
@@ -198,7 +265,7 @@ export function CampaignSetupTab({
     setPresetBusy(true);
     try {
       await onDeletePreset(selectedPreset.id);
-      setSelectedPresetId("");
+      onSelectedPresetChange("");
       setPresetName("");
       setConfirmDeletePresetId("");
       onToast("Campaign preset deleted.");
@@ -248,7 +315,9 @@ export function CampaignSetupTab({
         goal: settings.goal,
         tone: settings.tone,
         instructions: settings.instructions,
-      });
+        companyName: settings.companyName,
+        companyDescription: settings.companyDescription,
+      }, selectedPresetId);
       setInstructionSuggestion({ text, profileId: profileSignature });
     } catch (error) {
       setInstructionsError(
@@ -273,6 +342,10 @@ export function CampaignSetupTab({
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
+    if (!selectedPresetId || !profileOverrideEnabled) {
+      onToast("Customize Owner attachments for a personal preset before adding files.");
+      return;
+    }
     if (companyProfiles.length >= MAX_COMPANY_PROFILE_ATTACHMENTS) {
       onToast(`You can attach up to ${MAX_COMPANY_PROFILE_ATTACHMENTS} company profile files.`);
       return;
@@ -292,9 +365,15 @@ export function CampaignSetupTab({
     }
 
     setProfileUploadBusy(true);
+    let storagePath: string | null = null;
+    let supabase: ReturnType<typeof createBrowserSupabaseClient> | null = null;
+    let shouldCleanupStorage = true;
     try {
-      const supabase = createBrowserSupabaseClient();
-      const storagePath = `${CAMPAIGN_PROFILE_FOLDER}/${crypto.randomUUID()}`;
+      supabase = createBrowserSupabaseClient();
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError) throw new Error(`Could not verify your account: ${userError.message}`);
+      if (!user) throw new Error("Sign in again before adding preset attachments.");
+      storagePath = `${CAMPAIGN_PRESET_PROFILE_FOLDER}/${user.id}/${selectedPresetId}/${crypto.randomUUID()}`;
       const { error: uploadError } = await supabase.storage
         .from(DRAFT_ATTACHMENT_BUCKET)
         .upload(storagePath, file, {
@@ -308,16 +387,20 @@ export function CampaignSetupTab({
 
       let response: Response;
       try {
-        response = await fetch("/api/lead-discovery/settings/profile", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fileName: file.name,
-            contentType: file.type,
-            fileSize: file.size,
-            storagePath,
-          }),
-        });
+        shouldCleanupStorage = false;
+        response = await fetch(
+          `/api/lead-discovery/settings/profile?presetId=${encodeURIComponent(selectedPresetId)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fileName: file.name,
+              contentType: file.type,
+              fileSize: file.size,
+              storagePath,
+            }),
+          }
+        );
       } catch {
         throw new Error("Could not confirm the uploaded profile. Reload Campaign & AI Setup before trying again.");
       }
@@ -326,29 +409,70 @@ export function CampaignSetupTab({
         warning?: string;
         profile?: CompanyProfileAttachment;
       };
-      if (!response.ok || !data.profile) {
+      if (!response.ok) {
+        shouldCleanupStorage = true;
+        throw new Error(data.error || "Could not save the company profile.");
+      }
+      const savedProfile = data.profile;
+      if (!savedProfile) {
+        throw new Error(data.error || "Could not save the company profile.");
+      }
+
+      onCompanyProfilesChange([...companyProfiles, savedProfile]);
+      onToast(data.warning ?? "Attachment saved to this personal preset only.");
+    } catch (error) {
+      if (storagePath && supabase && shouldCleanupStorage) {
         const { error: cleanupError } = await supabase.storage
           .from(DRAFT_ATTACHMENT_BUCKET)
           .remove([storagePath]);
-        throw new Error(cleanupError
-          ? `${data.error || "Could not save the company profile."} The uploaded file could not be cleaned up.`
-          : data.error || "Could not save the company profile.");
+        if (cleanupError) {
+          onToast(`${error instanceof Error ? error.message : "Could not save the company profile."} The uploaded file could not be cleaned up.`);
+          return;
+        }
       }
-
-      onCompanyProfilesChange([...companyProfiles, data.profile]);
-      onToast(data.warning ?? "Company profile attachment saved and will be attached to new drafts.");
-    } catch (error) {
-      onToast(error instanceof Error ? error.message : "Could not save the company profile.");
+      const message = error instanceof Error ? error.message : "Could not save the company profile.";
+      onToast(
+        storagePath && !shouldCleanupStorage
+          ? `${message} The server may have saved it; reload the attachment list before retrying.`
+          : message
+      );
     } finally {
       setProfileUploadBusy(false);
     }
   };
 
+  const handleCustomizeCompanyProfiles = async () => {
+    if (!selectedPresetId) return;
+    setProfileCustomizeBusy(true);
+    try {
+      const response = await fetch(
+        `/api/lead-discovery/settings/profile?presetId=${encodeURIComponent(selectedPresetId)}`,
+        { method: "PUT" }
+      );
+      const data = await response.json() as {
+        error?: string;
+        customized?: boolean;
+        profiles?: CompanyProfileAttachment[];
+      };
+      if (!response.ok || data.customized !== true) {
+        throw new Error(data.error || "Could not customize Owner attachments for this preset.");
+      }
+      onCompanyProfilesChange(data.profiles ?? []);
+      setProfileOverrideEnabled(true);
+      onToast("Owner attachments copied to this preset. Future edits will stay private to it.");
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "Could not customize Owner attachments.");
+    } finally {
+      setProfileCustomizeBusy(false);
+    }
+  };
+
   const handleRemoveCompanyProfile = async (profile: CompanyProfileAttachment) => {
+    if (!selectedPresetId || !profileOverrideEnabled) return;
     setProfileRemovalBusy(true);
     try {
       const response = await fetch(
-        `/api/lead-discovery/settings/profile?id=${encodeURIComponent(profile.id)}`,
+        `/api/lead-discovery/settings/profile?id=${encodeURIComponent(profile.id)}&presetId=${encodeURIComponent(selectedPresetId)}`,
         { method: "DELETE" }
       );
       const data = await response.json() as { error?: string; warning?: string };
@@ -357,7 +481,7 @@ export function CampaignSetupTab({
       }
       onCompanyProfilesChange(companyProfiles.filter((item) => item.id !== profile.id));
       if (profilePreview?.id === profile.id) setProfilePreview(null);
-      onToast(data.warning ?? "Company profile attachment removed from future drafts.");
+      onToast(data.warning ?? "Attachment removed from this preset only.");
     } catch (error) {
       onToast(error instanceof Error ? error.message : "Could not remove the company profile.");
     } finally {
@@ -547,7 +671,7 @@ export function CampaignSetupTab({
                   }))}
                   onChange={(presetId) => {
                     const preset = campaignPresets.find((item) => item.id === presetId);
-                    setSelectedPresetId(preset?.id ?? "");
+                    onSelectedPresetChange(preset?.id ?? "");
                     setPresetName(preset?.name ?? "");
                     setConfirmDeletePresetId("");
                   }}
@@ -630,7 +754,7 @@ export function CampaignSetupTab({
               )}
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-[#64748B]">
-              Presets are private to your account. Loading one changes the form; save campaign settings to apply it to the shared workspace.
+              Presets are private to your account. Campaign controls shared with the workspace are saved separately; company name, description, website, and portfolio website overrides stay in your personal preset.
             </p>
           </section>
 
@@ -638,7 +762,7 @@ export function CampaignSetupTab({
             <div>
               <h3 className="text-sm font-bold text-[#14092A]">Campaign content</h3>
               <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                Set the goal, tone, and instructions used to write outreach drafts.
+                Company Description contains company facts. AI Instructions are writing rules for how drafts should use those facts.
               </p>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -722,7 +846,7 @@ export function CampaignSetupTab({
                 className="mt-1.5 w-full resize-y rounded-xl border border-[#E2E8F0] bg-white p-3 text-sm text-[#14092A] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
               />
               <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
-                Generate a suggestion from the uploaded profile, review it here, then save campaign settings to apply it.
+                AI Instructions are different from Company Description: they guide tone, claims, and what to emphasize. Generate a suggestion from the company profile, review it, then save campaign settings to apply it.
               </p>
               {instructionsError && (
                 <p role="alert" className="mt-2 text-xs font-medium text-red-600">
@@ -769,10 +893,26 @@ export function CampaignSetupTab({
             <div>
               <h3 className="text-sm font-bold text-[#14092A]">Company profile</h3>
               <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                Share your website, portfolio, and reference files with new drafts.
+                Name, websites, and description default from Owner Settings. Save as a private preset to keep your edits; they will not change Owner Settings or other employees.
               </p>
             </div>
             <div className="grid gap-3 lg:grid-cols-2">
+              <div>
+                <label htmlFor="company-name" className="block text-xs font-semibold text-[#14092A]">
+                  Company Name
+                </label>
+                <input
+                  id="company-name"
+                  type="text"
+                  maxLength={120}
+                  value={settings.companyName}
+                  onChange={(event) =>
+                    onUpdateSettings({ ...settings, companyName: event.target.value })
+                  }
+                  placeholder="Your company name"
+                  className="mt-1.5 min-h-12 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm text-[#14092A] placeholder:text-[#94A3B8] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                />
+              </div>
               <div>
                 <label htmlFor="company-website" className="flex items-center gap-1.5 text-xs font-semibold text-[#14092A]">
                   <Link2 className="h-3.5 w-3.5 text-[#6D28D9]" />
@@ -790,7 +930,26 @@ export function CampaignSetupTab({
                   className="mt-1.5 min-h-12 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm text-[#14092A] placeholder:text-[#94A3B8] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                 />
                 <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
-                  Added to new drafts as a “Learn more about us” link.
+                  Owner default; employee edits stay in the private campaign preset. Added to new drafts as a “Learn more about us” link.
+                </p>
+              </div>
+              <div className="lg:col-span-2">
+                <label htmlFor="company-description" className="block text-xs font-semibold text-[#14092A]">
+                  Company Description
+                </label>
+                <textarea
+                  id="company-description"
+                  rows={3}
+                  maxLength={2000}
+                  value={settings.companyDescription}
+                  onChange={(event) =>
+                    onUpdateSettings({ ...settings, companyDescription: event.target.value })
+                  }
+                  placeholder="Briefly describe your company and what it offers"
+                  className="mt-1.5 w-full resize-y rounded-xl border border-[#E2E8F0] bg-white px-3 py-3 text-sm text-[#14092A] placeholder:text-[#94A3B8] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                />
+                <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
+                  Factual overview of the company and its services. AI uses this as context; it is not a set of writing instructions.
                 </p>
               </div>
               <div>
@@ -810,7 +969,7 @@ export function CampaignSetupTab({
                   className="mt-1.5 min-h-12 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm text-[#14092A] placeholder:text-[#94A3B8] focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                 />
                 <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
-                  Added to new drafts so recipients can view your previous work.
+                  Owner default; employee edits stay in the private campaign preset. Added to new drafts so recipients can view your previous work.
                 </p>
               </div>
             </div>
@@ -823,26 +982,52 @@ export function CampaignSetupTab({
                     Company Profile Attachments
                   </p>
                   <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
-                    Gemini reads these files only when you choose Generate from profile. They are attached automatically to new drafts; more files can still be added to individual drafts.
+                    Owner files are the default. Customize a personal preset to copy them; edits then replace the defaults only for that preset. The active files are used by Generate from profile and attached to its new drafts.
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <label className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#6D28D9] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#5B18E6] ${!settingsLoaded || profileUploadBusy || profileRemovalBusy || !companyProfilesAvailable || companyProfiles.length >= MAX_COMPANY_PROFILE_ATTACHMENTS ? "pointer-events-none opacity-50" : ""}`}>
-                    <Plus className="h-3.5 w-3.5" />
-                    {!settingsLoaded ? "Loading..." : profileUploadBusy ? "Uploading..." : "Add attachment"}
-                    <input
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                      disabled={!settingsLoaded || profileUploadBusy || profileRemovalBusy || !companyProfilesAvailable || companyProfiles.length >= MAX_COMPANY_PROFILE_ATTACHMENTS}
-                      onChange={handleUploadCompanyProfile}
-                      className="sr-only"
-                    />
-                  </label>
+                  {selectedPresetId && !profileOverrideEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCustomizeCompanyProfiles()}
+                      disabled={!settingsLoaded || profileListLoading || profileCustomizeBusy || !companyProfilesAvailable || Boolean(profileLoadError)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#6D28D9] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#5B18E6] disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {profileCustomizeBusy ? "Copying defaults..." : "Customize for this preset"}
+                    </button>
+                  )}
+                  {profileOverrideEnabled && selectedPresetId && (
+                    <label                     className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#6D28D9] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#5B18E6] ${!settingsLoaded || profileListLoading || profileUploadBusy || profileRemovalBusy || !companyProfilesAvailable || Boolean(profileLoadError) || companyProfiles.length >= MAX_COMPANY_PROFILE_ATTACHMENTS ? "pointer-events-none opacity-50" : ""}`}>
+                      <Plus className="h-3.5 w-3.5" />
+                      {profileUploadBusy ? "Uploading..." : "Add attachment"}
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                        disabled={!settingsLoaded || profileListLoading || profileUploadBusy || profileRemovalBusy || !companyProfilesAvailable || Boolean(profileLoadError) || companyProfiles.length >= MAX_COMPANY_PROFILE_ATTACHMENTS}
+                        onChange={handleUploadCompanyProfile}
+                        className="sr-only"
+                      />
+                    </label>
+                  )}
                 </div>
               </div>
               {!companyProfilesAvailable && (
                 <p role="alert" className="mt-2 text-xs font-medium text-amber-800">
-                  Run <code>supabase/company-profile-attachments.sql</code> in Supabase to enable multiple private company profile attachments.
+                  Run <code>supabase/company-profile-scopes.sql</code> after the attachment and campaign preset SQL files to enable Owner defaults and private preset copies.
+                </p>
+              )}
+              {profileLoadError && (
+                <p role="alert" className="mt-2 text-xs font-medium text-red-700">{profileLoadError}</p>
+              )}
+              {companyProfilesAvailable && !selectedPresetId && (
+                <p className="mt-2 text-[10px] text-[#64748B]">
+                  Owner attachments are read-only here. Save or select a personal preset, then customize it to change attachments privately.
+                </p>
+              )}
+              {companyProfilesAvailable && selectedPresetId && !profileOverrideEnabled && (
+                <p className="mt-2 text-[10px] text-[#64748B]">
+                  {profileListLoading ? "Loading preset attachments..." : "Owner defaults are read-only until you customize this preset."}
                 </p>
               )}
               {companyProfilesAvailable && (
@@ -850,7 +1035,7 @@ export function CampaignSetupTab({
                   Private PDF, JPG, or PNG · up to {MAX_COMPANY_PROFILE_ATTACHMENTS} files, 5 MB each and 10 MB combined. Existing drafts are not changed when profiles are added or removed.
                 </p>
               )}
-              {companyProfiles.length > 0 && (
+              {companyProfiles.length > 0 && !profileListLoading && (
                 <ul className="mt-3 space-y-2">
                   {companyProfiles.map((profile) => (
                     <li
@@ -863,6 +1048,7 @@ export function CampaignSetupTab({
                           <p className="truncate text-xs font-semibold text-[#14092A]">{profile.fileName}</p>
                           <p className="text-[10px] text-[#64748B]">
                             {Math.max(1, Math.ceil(profile.fileSize / 1024))} KB · {profile.contentType === "application/pdf" ? "PDF" : "Image"}
+                            {profile.isOwnerDefault ? " · Owner default" : profile.copiedFromOwner ? " · copied from Owner" : " · personal preset"}
                           </p>
                         </div>
                       </div>
@@ -879,7 +1065,7 @@ export function CampaignSetupTab({
                         <button
                           type="button"
                           onClick={() => void handleRemoveCompanyProfile(profile)}
-                          disabled={!settingsLoaded || profileRemovalBusy || profileUploadBusy || !companyProfilesAvailable}
+                          disabled={!settingsLoaded || !profileOverrideEnabled || profileRemovalBusy || profileUploadBusy || !companyProfilesAvailable}
                           aria-label={`Remove ${profile.fileName}`}
                           className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                         >

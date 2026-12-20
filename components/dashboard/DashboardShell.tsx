@@ -623,10 +623,11 @@ export function OwnerDashboardShell({
   }[] = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "campaigns", label: "Active Campaigns", icon: FolderKanban },
-    { id: "queue", label: "Activity Logs", icon: ListChecks },
     { id: "sendQueue", label: "Send Queue", icon: Send },
     { id: "bounces", label: "Unsubscribes & Bounces", icon: UserX },
     { id: "team", label: "Team & Invites", icon: Users },
+    { id: "reports", label: "Reports", icon: BarChart3 },
+    { id: "queue", label: "Activity Logs", icon: ListChecks },
     { id: "settings", label: "Settings", icon: Settings2 },
   ];
 
@@ -770,6 +771,7 @@ export function OwnerDashboardShell({
             id="owner-more-menu"
             items={[
               { id: "team", label: "Team & Invites", icon: Users, active: activeTab === "team", onSelect: () => handleSelectTab("team") },
+              { id: "reports", label: "Reports", icon: BarChart3, active: activeTab === "reports", onSelect: () => handleSelectTab("reports") },
               { id: "sendQueue", label: "Send Queue", icon: Send, active: activeTab === "sendQueue", onSelect: () => handleSelectTab("sendQueue") },
               { id: "settings", label: "Settings", icon: Settings2, active: activeTab === "settings", onSelect: () => handleSelectTab("settings") },
             ]}
@@ -781,7 +783,7 @@ export function OwnerDashboardShell({
         )}
         <nav className="fixed inset-x-0 bottom-0 z-[60] grid grid-cols-5 border-t border-purple-100 bg-white/95 px-1.5 py-2 shadow-[0_-8px_24px_rgba(20,9,42,0.10)] backdrop-blur lg:hidden" aria-label="Owner quick navigation">
           {[{ id: "overview" as OwnerTab, label: "Overview", icon: LayoutDashboard }, { id: "campaigns" as OwnerTab, label: "Campaigns", icon: Layers }, { id: "queue" as OwnerTab, label: "Activity", icon: ListChecks }, { id: "bounces" as OwnerTab, label: "Blocked", icon: UserX }].map((item) => { const Icon = item.icon; return <button key={item.id} type="button" onClick={() => handleSelectTab(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${activeTab === item.id ? "text-[#6D28D9]" : "text-[#64748B]"}`}><Icon className="h-4 w-4" />{item.label}</button>; })}
-          <button type="button" onClick={() => setMoreMenuOpen((open) => !open)} aria-expanded={moreMenuOpen} aria-controls="owner-more-menu" className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "team" || activeTab === "settings" || activeTab === "sendQueue" ? "text-[#6D28D9]" : "text-[#64748B]"}`}>
+          <button type="button" onClick={() => setMoreMenuOpen((open) => !open)} aria-expanded={moreMenuOpen} aria-controls="owner-more-menu" className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "team" || activeTab === "reports" || activeTab === "settings" || activeTab === "sendQueue" ? "text-[#6D28D9]" : "text-[#64748B]"}`}>
             <Ellipsis className="h-4 w-4" />More
           </button>
         </nav>
