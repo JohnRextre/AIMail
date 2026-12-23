@@ -14,16 +14,7 @@ import { FadeIn } from "@/components/ui/FadeIn";
 import { createClient } from "@/lib/supabase/client";
 import { recordAccountActivity } from "@/lib/supabase/activity";
 import { isAdminSetupComplete } from "@/lib/supabase/setup-status";
-
-function LoginLogo() {
-  return (
-    <span className="inline-flex items-center gap-1.5 text-2xl font-extrabold tracking-tight text-[#14092A]">
-      AI
-      <span className="bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] bg-clip-text text-transparent">Mail</span>
-      <span className="h-2 w-2 rounded-full bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF]" />
-    </span>
-  );
-}
+import { BrandLogo } from "@/components/BrandLogo";
 
 function getSignInFeedback(error: unknown) {
   const details = typeof error === "object" && error !== null ? error : null;
@@ -157,7 +148,7 @@ export default function LoginPage() {
       }
 
       try {
-        await recordAccountActivity("Signed in", "Signed in to the AIMail workspace.");
+        await recordAccountActivity("Signed in", "Signed in to the AImail workspace.");
       } catch (activityError) {
         console.error("Could not save sign-in activity.", activityError);
       }
@@ -207,7 +198,7 @@ export default function LoginPage() {
           <aside className="hidden space-y-5 text-white lg:block">
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-purple-300">A calmer outreach workflow</p>
             <h2 className="max-w-sm text-4xl font-bold leading-tight tracking-tight">AI Write Drafts. <span className="text-purple-300">Send safely.</span></h2>
-            <p className="max-w-sm text-sm leading-relaxed text-purple-200/75">AIMail keeps every AI draft visible to employees before it reaches the company sending queue.</p>
+            <p className="max-w-sm text-sm leading-relaxed text-purple-200/75">AImail keeps every AI draft visible to employees before it reaches the company sending queue.</p>
             <div className="flex flex-wrap gap-2 text-xs font-semibold text-purple-100/80">
               <span className="rounded-full border border-purple-300/25 bg-white/10 px-3 py-1.5">AI made drafts</span>
               <span className="rounded-full border border-purple-300/25 bg-white/10 px-3 py-1.5">Employee approval</span>
@@ -223,9 +214,9 @@ export default function LoginPage() {
               <div className="p-6 sm:p-8">
                 {/* Card Header */}
                 <div className="flex flex-col items-center text-center">
-                  <LoginLogo />
+                  <BrandLogo size="lg" />
                   <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#14092A]">
-                    Sign in to AIMail
+                    Sign in to AImail
                   </h1>
                   <p className="mt-1.5 text-sm text-[#475569]">
                     AI email outreach — FSudoLab
@@ -367,7 +358,7 @@ export default function LoginPage() {
 
           <aside className="hidden space-y-4 lg:block">
             <div className="rounded-3xl border border-purple-300/20 bg-white/10 p-5 text-white backdrop-blur-md">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-purple-300">Inside AIMail</p>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-purple-300">Inside AImail</p>
               <div className="mt-5 space-y-4">
                 {[
                   ["01", "Upload company lists"],

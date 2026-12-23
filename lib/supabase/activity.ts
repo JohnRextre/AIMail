@@ -1,5 +1,6 @@
 import type {
   AccountActivity,
+  AdminAuditEvent,
   OwnerAccountActivity,
   QueueLogItem,
   QueueStatus,
@@ -33,10 +34,25 @@ type OwnerAccountActivityRecord = AccountActivityRecord & {
   user_id: string;
 };
 
+type AdminAuditEventRecord = {
+  id: string;
+  actor_name: string;
+  action: string;
+  area: AdminAuditEvent["area"];
+  activity_type: AdminAuditEvent["activityType"];
+  target: string;
+  details: string;
+  previous_value: string;
+  new_value: string;
+  created_at: string;
+};
+
 const QUEUE_ITEM_COLUMNS =
   "id, draft_id, recipient, email, company, subject, body, scheduled_batch, status, sent_at, failure_reason, checked_by, created_at";
 const ACCOUNT_ACTIVITY_COLUMNS = "id, action, detail, created_at";
 const OWNER_ACCOUNT_ACTIVITY_COLUMNS = "id, user_id, action, detail, created_at";
+const ADMIN_AUDIT_EVENT_COLUMNS =
+  "id, actor_name, action, area, activity_type, target, details, previous_value, new_value, created_at";
 const QUEUE_STATUSES: QueueStatus[] = ["Approved / Queued", "Sent", "Failed"];
 const OWNER_VISIBLE_ACTIVITY_ACTIONS = new Set([
   "Contact list saved",
@@ -75,6 +91,22 @@ function formatActivityTime(value: string) {
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function mapAdminAuditEvent(row: AdminAuditEventRecord): AdminAuditEvent {
+  return {
+    id: row.id,
+    actorName: row.actor_name,
+    action: row.action,
+    area: row.area,
+    activityType: row.activity_type,
+    target: row.target,
+    details: row.details,
+    previousValue: row.previous_value,
+    newValue: row.new_value,
+    time: formatActivityTime(row.created_at),
+    sortAt: row.created_at,
+  };
 }
 
 function mapQueueItem(row: QueueItemRecord): QueueLogItem {
@@ -222,6 +254,67 @@ export async function fetchAccountActivity(): Promise<AccountActivity[]> {
 
   if (error) throw new Error(`Could not load account events: ${error.message}`);
   return ((data ?? []) as AccountActivityRecord[]).map(mapAccountActivity);
+}
+
+export async function fetchAdminAuditEvents(): Promise<AdminAuditEvent[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("audit_events")
+    .select(ADMIN_AUDIT_EVENT_COLUMNS)
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    throw new Error(`Could not load admin audit events: ${error.message}`);
+  }
+  return ((data ?? []) as AdminAuditEventRecord[]).map(mapAdminAuditEvent);
+}
+
+export async function recordAdminAuditEvent(input: {
+  action: string;
+  area: AdminAuditEvent["area"];
+  activityType: AdminAuditEvent["activityType"];
+  target: string;
+  details: string;
+  previousValue?: string;
+  newValue?: string;
+}) {
+  const supabase = createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+  if (authError) throw new Error(`Could not verify your account: ${authError.message}`);
+  if (!user) throw new Error("Sign in again before recording admin activity.");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("full_name")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const { data, error } = await supabase
+    .from("audit_events")
+    .insert({
+      actor_id: user.id,
+      actor_name: profile?.full_name?.trim() || "System Admin",
+      action: input.action,
+      area: input.area,
+      activity_type: input.activityType,
+      target: input.target,
+      details: input.details,
+      previous_value: input.previousValue ?? "",
+      new_value: input.newValue ?? "",
+    })
+    .select(ADMIN_AUDIT_EVENT_COLUMNS)
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      `Could not record admin activity: ${error?.message ?? "No event was returned."}`
+    );
+  }
+  return mapAdminAuditEvent(data as AdminAuditEventRecord);
 }
 
 export async function fetchOwnerWorkActivity(): Promise<OwnerAccountActivity[]> {

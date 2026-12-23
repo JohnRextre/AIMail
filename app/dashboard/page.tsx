@@ -41,7 +41,6 @@ import { OwnerUnsubscribesTab } from "@/components/dashboard/owner/OwnerUnsubscr
 import { OwnerReportsTab } from "@/components/dashboard/owner/OwnerReportsTab";
 import { OwnerProfileTab, type OwnerProfileData } from "@/components/dashboard/owner/OwnerProfileTab";
 import { OwnerSettingsTab } from "@/components/dashboard/owner/OwnerSettingsTab";
-import { AdminSendingRulesTab } from "@/components/dashboard/admin/AdminSendingRulesTab";
 import {
   AdminUserInviteDialog,
   AdminUsersTab,
@@ -51,13 +50,13 @@ import { AdminAuditLogTab } from "@/components/dashboard/admin/AdminAuditLogTab"
 import { AdminSettingsTab } from "@/components/dashboard/admin/AdminSettingsTab";
 import { AdminUnsubscribedTab } from "@/components/dashboard/admin/AdminUnsubscribedTab";
 import { AdminProfileTab, type AdminProfileData } from "@/components/dashboard/admin/AdminProfileTab";
+import { AdminOverviewCards } from "@/components/dashboard/admin/AdminOverviewCards";
 import {
-  INITIAL_ADMIN_RULES,
   INITIAL_AI_SETTINGS,
   SAMPLE_CONTACTS,
   SAMPLE_FILTERED_CONTACTS,
   type AdminBlockedContact,
-  type AdminSendingRules,
+  type AdminAuditEvent,
   type AdminTab,
   type AdminUserAccount,
   type AISettings,
@@ -69,6 +68,7 @@ import {
   type DraftItem,
   type FilteredContactRow,
   type OwnerCampaignItem,
+  type OwnerPendingDraftItem,
   type OwnerAccountActivity,
   type OwnerTab,
   type UnsubscribeItem,
@@ -93,8 +93,12 @@ import {
   renameCampaignPreset,
   saveSelectedContactListId,
 } from "@/lib/supabase/campaign-setup";
-import { fetchTeamMembers } from "@/lib/supabase/invites";
-import { removeTeamMember, updateTeamMember } from "@/lib/supabase/invites";
+import {
+  fetchTeamMembers,
+  removeTeamMember,
+  sendTeamInvite,
+} from "@/lib/supabase/invites";
+import { updateTeamMember } from "@/lib/supabase/invites";
 import {
   addListContact,
   createSavedContactList,
@@ -110,9 +114,11 @@ import {
   createQueueLogs,
   deleteQueueLog,
   fetchAccountActivity,
+  fetchAdminAuditEvents,
   fetchOwnerWorkActivity,
   fetchQueueLogs,
   recordAccountActivity,
+  recordAdminAuditEvent,
   updateQueueLogContent,
   updateQueueLogStatus,
 } from "@/lib/supabase/activity";
@@ -131,6 +137,7 @@ import {
   MAX_DRAFT_ATTACHMENT_SIZE,
   isAllowedAttachment,
 } from "@/lib/campaign-defaults";
+
 
 function useDashboardTab<T extends string>(defaultTab: T, tabs: readonly T[]) {
   const router = useRouter();
@@ -195,7 +202,8 @@ function OwnerDashboardContent({
   const [ownerActivityLoading, setOwnerActivityLoading] = useState(true);
   const [ownerActivityError, setOwnerActivityError] = useState<string | null>(null);
   const [ownerBlockedContacts, setOwnerBlockedContacts] = useState<UnsubscribeItem[]>([]);
-  const [ownerWaitingForCheck, setOwnerWaitingForCheck] = useState(0);
+  const [ownerPendingDrafts, setOwnerPendingDrafts] = useState<OwnerPendingDraftItem[]>([]);
+  const [ownerSendQueueSection, setOwnerSendQueueSection] = useState<"queued" | "pending">("queued");
   const [ownerDataLoading, setOwnerDataLoading] = useState(true);
   const [ownerDataError, setOwnerDataError] = useState<string | null>(null);
   const [openInviteOnTeam, setOpenInviteOnTeam] = useState(false);
@@ -267,7 +275,7 @@ function OwnerDashboardContent({
         setOwnerCampaigns(data.campaigns);
         setOwnerQueueLogs(data.queueLogs);
         setOwnerBlockedContacts(data.blockedContacts);
-        setOwnerWaitingForCheck(data.waitingForCheck);
+        setOwnerPendingDrafts(data.pendingDrafts);
         setOwnerDataError(null);
       })
       .catch((error: Error) => {
@@ -296,12 +304,18 @@ function OwnerDashboardContent({
 
   const handleOwnerTabChange = (tab: OwnerTab) => {
     if (tab !== "team") setOpenInviteOnTeam(false);
+    if (tab === "sendQueue") setOwnerSendQueueSection("queued");
     setActiveTab(tab);
   };
 
   const handleOwnerInvite = () => {
     setOpenInviteOnTeam(true);
     setActiveTab("team");
+  };
+
+  const handleOwnerOpenPendingReviews = () => {
+    setOwnerSendQueueSection("pending");
+    setActiveTab("sendQueue");
   };
 
   const handleOwnerSaveUser = async (
@@ -397,7 +411,7 @@ function OwnerDashboardContent({
   const activeCampaigns = ownerCampaigns.filter(
     (c) => c.status === "Running"
   ).length;
-  const waitingForCheck = ownerWaitingForCheck;
+  const waitingForCheck = ownerPendingDrafts.length;
   const unsubTotal = ownerBlockedContacts.length;
 
   const ownerTabTitle: Record<OwnerTab, string> = {
@@ -464,7 +478,7 @@ function OwnerDashboardContent({
                     : "No active campaigns"}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
             <button type="button" onClick={() => setActiveTab("queue")} className="relative w-full overflow-hidden rounded-[1.35rem] border border-[#38205F] bg-[#1B1030] p-4 text-left text-white shadow-[0_12px_30px_rgba(27,16,48,0.16)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_34px_rgba(27,16,48,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 sm:p-5">
             <span aria-hidden="true" className="pointer-events-none absolute -right-7 -top-10 h-28 w-28 rounded-full bg-purple-500/20 blur-2xl" />
             <div className="flex items-center justify-between">
@@ -498,7 +512,7 @@ function OwnerDashboardContent({
             <p className="mt-0.5 text-[11px] text-[#64748B]">Running now</p>
           </button>
 
-          <button type="button" onClick={() => setActiveTab("queue")} className="w-full rounded-[1.35rem] border border-[#E9E3F1] bg-white/90 p-4 text-left shadow-[0_8px_24px_rgba(20,9,42,0.06)] transition duration-200 hover:-translate-y-0.5 hover:border-amber-200 hover:shadow-[0_14px_28px_rgba(20,9,42,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 sm:p-5">
+          <button type="button" onClick={handleOwnerOpenPendingReviews} className="w-full rounded-[1.35rem] border border-[#E9E3F1] bg-white/90 p-4 text-left shadow-[0_8px_24px_rgba(20,9,42,0.06)] transition duration-200 hover:-translate-y-0.5 hover:border-amber-200 hover:shadow-[0_14px_28px_rgba(20,9,42,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
                 Waiting for Check
@@ -541,10 +555,12 @@ function OwnerDashboardContent({
           <OwnerOverviewTab
             onTabChange={handleOwnerTabChange}
             onInviteEmployee={handleOwnerInvite}
+            onOpenPendingReviews={handleOwnerOpenPendingReviews}
             queueLogs={ownerQueueLogs}
             campaigns={ownerCampaigns}
-            waitingForCheck={ownerWaitingForCheck}
+            pendingDrafts={ownerPendingDrafts}
             blockedCount={ownerBlockedContacts.length}
+            workActivity={ownerActivityEvents}
           />
         )}
         {activeTab === "campaigns" && <OwnerCampaignsTab campaigns={ownerCampaigns} />}
@@ -558,7 +574,10 @@ function OwnerDashboardContent({
         )}
         {activeTab === "sendQueue" && (
           <OwnerSendQueueTab
+            key={ownerSendQueueSection}
             queuedItems={ownerQueueLogs.filter((log) => log.status === "Approved / Queued")}
+            pendingDrafts={ownerPendingDrafts}
+            initialSection={ownerSendQueueSection}
           />
         )}
         {activeTab === "bounces" && (
@@ -2098,6 +2117,7 @@ function EmployeeDashboardContent({
             sentTodayCount={sentTodayCount}
             drafts={drafts}
             savedEmails={savedEmails}
+            accountActivity={accountActivity}
             onTabChange={(tab) => {
               if (tab === "library") setLibrarySection("emails");
               setActiveTab(tab);
@@ -2291,14 +2311,15 @@ function EmployeeDashboardContent({
 function AdminDashboardContent({
   roleLabel,
   onSignOut,
+  initialProfile,
 }: {
   roleLabel: string;
   onSignOut: () => void;
+  initialProfile: AdminProfileData;
 }) {
 
   const [activeTab, setActiveTab] = useDashboardTab<AdminTab>("dashboard", [
     "dashboard",
-    "rules",
     "users",
     "api",
     "unsubscribed",
@@ -2306,23 +2327,19 @@ function AdminDashboardContent({
     "settings",
     "profile",
   ]);
-  const [rules, setRules] = useState<AdminSendingRules>(INITIAL_ADMIN_RULES);
   const [users, setUsers] = useState<AdminUserAccount[]>([]);
   const [blockedList, setBlockedList] = useState<AdminBlockedContact[]>([]);
   const [blockedListLoading, setBlockedListLoading] = useState(true);
   const [blockedListError, setBlockedListError] = useState<string | null>(null);
+  const [adminAuditEvents, setAdminAuditEvents] = useState<AdminAuditEvent[]>(
+    []
+  );
+  const [adminAuditLoading, setAdminAuditLoading] = useState(true);
+  const [adminAuditError, setAdminAuditError] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [openAdminInvite, setOpenAdminInvite] = useState(false);
-  const [adminProfile, setAdminProfile] = useState<AdminProfileData>({
-    id: "ADM-0001",
-    firstName: "Marco",
-    lastName: "Mendoza",
-    name: "Marco Mendoza",
-    email: "admin@fsudolab.com",
-    phone: "+63 917 555 0101",
-    department: "Administration & Workspace",
-    photo: null,
-  });
+  const [adminProfile, setAdminProfile] =
+    useState<AdminProfileData>(initialProfile);
 
   useEffect(() => {
     let active = true;
@@ -2332,6 +2349,32 @@ function AdminDashboardContent({
       })
       .catch(() => {
         if (active) setUsers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminAuditEvents()
+      .then((events) => {
+        if (active) {
+          setAdminAuditEvents(events);
+          setAdminAuditError("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setAdminAuditError(
+            error instanceof Error
+              ? error.message
+              : "Could not load admin activity."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setAdminAuditLoading(false);
       });
     return () => {
       active = false;
@@ -2369,11 +2412,6 @@ function AdminDashboardContent({
     }, 3000);
   };
 
-  const handleSaveRules = (updated: AdminSendingRules) => {
-    setRules(updated);
-    showToast("Default sending rules saved!");
-  };
-
   const handleSaveUser = (
     payload: Omit<AdminUserAccount, "id">,
     editId?: string
@@ -2383,10 +2421,30 @@ function AdminDashboardContent({
         prev.map((u) => (u.id === editId ? { ...payload, id: editId } : u))
       );
       showToast(`Updated account for ${payload.name}.`);
+      void recordAdminAuditEvent({
+        action: "Updated team member",
+        area: "Users & permissions",
+        activityType: "Team & access",
+        target: payload.email,
+        details: `Updated the team account for ${payload.name}.`,
+        newValue: `${payload.role} · ${payload.status}`,
+      }).then((event) =>
+        setAdminAuditEvents((current) => [event, ...current])
+      ).catch(() => undefined);
     } else {
       setUsers((prev) => [{ ...payload, id: `au-${Date.now()}` }, ...prev]);
       void fetchTeamMembers().then(setUsers).catch(() => undefined);
       showToast(`Invite sent to ${payload.email}. They'll choose their own password.`);
+      void recordAdminAuditEvent({
+        action: "Sent team invite",
+        area: "Users & permissions",
+        activityType: "Team & access",
+        target: payload.email,
+        details: `Invited ${payload.name} to join the workspace.`,
+        newValue: `${payload.role} · Invite Sent`,
+      }).then((event) =>
+        setAdminAuditEvents((current) => [event, ...current])
+      ).catch(() => undefined);
     }
   };
 
@@ -2399,13 +2457,89 @@ function AdminDashboardContent({
       )
     );
     showToast("Team member status updated.");
+    const target = users.find((user) => user.id === id);
+    if (target) {
+      const nextStatus =
+        target.status === "Active" ? "Disabled" : "Active";
+      void recordAdminAuditEvent({
+        action: "Updated account status",
+        area: "Users & permissions",
+        activityType: "Team & access",
+        target: target.email,
+        details: `Changed the account status for ${target.name}.`,
+        previousValue: target.status,
+        newValue: nextStatus,
+      }).then((event) =>
+        setAdminAuditEvents((current) => [event, ...current])
+      ).catch(() => undefined);
+    }
   };
 
   const handleRemoveUser = (id: string) => {
     const target = users.find((u) => u.id === id);
     if (target?.role === "System Admin") return;
-    setUsers((prev) => prev.filter((u) => u.id !== id));
-    if (target) showToast(`${target.name} was removed from the team.`);
+    void removeTeamMember(id)
+      .then(() => {
+        setUsers((prev) => prev.filter((u) => u.id !== id));
+        if (target) {
+          showToast(`${target.name} was removed from the team.`);
+          void recordAdminAuditEvent({
+            action: "Removed team member",
+            area: "Users & permissions",
+            activityType: "Team & access",
+            target: target.email,
+            details: `Removed ${target.name} from the workspace.`,
+            previousValue: target.role,
+          }).then((event) =>
+            setAdminAuditEvents((current) => [event, ...current])
+          ).catch(() => undefined);
+        }
+      })
+      .catch((error: unknown) => {
+        showToast(
+          error instanceof Error
+            ? error.message
+            : "Could not remove this team member."
+        );
+      });
+  };
+
+  const handleResendInvite = async (user: AdminUserAccount) => {
+    const names = user.name.split(" ");
+    await sendTeamInvite(
+      {
+        firstName: names.slice(0, -1).join(" ") || names[0] || "",
+        lastName: names.length > 1 ? names.at(-1) ?? "" : "",
+        email: user.email,
+        role: user.role,
+      },
+      { resend: true }
+    );
+    showToast(`Invite resent to ${user.email}.`);
+    const event = await recordAdminAuditEvent({
+      action: "Resent team invite",
+      area: "Users & permissions",
+      activityType: "Team & access",
+      target: user.email,
+      details: `Resent the workspace invite to ${user.name}.`,
+      newValue: "Invite Sent",
+    });
+    setAdminAuditEvents((current) => [event, ...current]);
+  };
+
+  const handleCancelInvite = async (user: AdminUserAccount) => {
+    await removeTeamMember(user.id);
+    setUsers((current) => current.filter((item) => item.id !== user.id));
+    showToast(`Invite canceled for ${user.email}.`);
+    const event = await recordAdminAuditEvent({
+      action: "Canceled team invite",
+      area: "Users & permissions",
+      activityType: "Team & access",
+      target: user.email,
+      details: `Canceled the pending invite for ${user.name}.`,
+      previousValue: "Invite Sent",
+    });
+    setAdminAuditEvents((current) => [event, ...current]);
   };
 
   const handleAddBlocked = (email: string, company: string, reasonDetail: string) => {
@@ -2423,6 +2557,16 @@ function AdminDashboardContent({
         if (!data.contact) throw new Error("The saved blocked contact was not returned.");
         setBlockedList((prev) => [data.contact!, ...prev]);
         showToast(`${email} added to Unsubscribed List.`);
+        void recordAdminAuditEvent({
+          action: "Added blocked contact",
+          area: "Suppression list",
+          activityType: "Protection",
+          target: email,
+          details: `Added ${company || email} to the blocked contact list.`,
+          newValue: "Blocked",
+        }).then((event) =>
+          setAdminAuditEvents((current) => [event, ...current])
+        ).catch(() => undefined);
       })
       .catch((error: unknown) => {
         showToast(error instanceof Error ? error.message : "Could not add this blocked contact.");
@@ -2434,15 +2578,8 @@ function AdminDashboardContent({
   const ownerCount = activeUsers.filter((u) => u.role === "Owner").length;
   const adminCount = activeUsers.filter((u) => u.role === "System Admin").length;
 
-  const activeWindows = rules.windows.filter((w) => w.active);
-  const windowTimesText =
-    activeWindows.length > 0
-      ? activeWindows.map((w) => w.time).join(", ")
-      : "No active windows";
-
   const adminTabTitle: Record<AdminTab, string> = {
     dashboard: "Dashboard",
-    rules: "Sending & Batch Rules",
     users: "Users & Permissions",
     api: "API Connections",
     unsubscribed: "Unsubscribes & Bounces",
@@ -2481,12 +2618,30 @@ function AdminDashboardContent({
       {/* Admin dashboard overview */}
       {activeTab === "dashboard" && <FadeIn delay={0}>
         <div className="mb-6 space-y-5">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#6D28D9]">Workspace</p>
-          <h2 className="mt-1 text-xl font-bold tracking-tight text-[#14092A] sm:text-2xl">Workspace at a glance</h2>
-          <p className="mt-1 text-sm text-[#64748B]">Manage FSudoLab company settings, team invites, and sending rules from one place.</p>
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <section className="relative overflow-hidden rounded-[1.8rem] border border-[#38205F] bg-[#1B1030] p-5 text-white shadow-[0_18px_50px_rgba(27,16,48,0.22)] sm:p-7">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-purple-500/25 blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute bottom-[-5rem] left-1/3 h-40 w-40 rounded-full bg-fuchsia-500/10 blur-3xl" />
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-purple-300">System Admin workspace</p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                Welcome back, {adminProfile.firstName}
+              </h2>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-purple-200/85">
+                Manage team access, invitations, API connections, and workspace protection from one place.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenAdminInvite}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#6D28D9] shadow-lg shadow-purple-950/20 transition hover:-translate-y-0.5 hover:bg-purple-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <UserPlus className="h-4 w-4" />
+              Invite Member
+            </button>
+          </div>
+        </section>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
           <button type="button" onClick={() => setActiveTab("users")} className="w-full cursor-pointer rounded-[1.4rem] border border-[#38205F] bg-[#1B1030] p-4 text-left text-white shadow-[0_12px_34px_rgba(20,9,42,0.14)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(27,16,48,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-purple-200">
@@ -2503,22 +2658,6 @@ function AdminDashboardContent({
               {employeeCount} Employees • {ownerCount} Owner • {adminCount} Admin
             </p>
           </button>
-          <button type="button" onClick={() => setActiveTab("rules")} className="w-full cursor-pointer rounded-[1.4rem] border border-purple-100/80 bg-white p-4 text-left shadow-[0_12px_34px_rgba(20,9,42,0.07)] transition hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 sm:p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#475569]">
-                Default Daily Schedule
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-fuchsia-100 text-[#9333EA]">
-                <Clock className="h-4 w-4" />
-              </span>
-            </div>
-            <p className="mt-2 text-lg font-bold text-[#14092A] sm:text-xl">
-              {activeWindows.length}x Daily • {rules.contactsPerBatch}/batch
-            </p>
-            <p className="mt-0.5 truncate text-[11px] text-[#475569]">
-              {windowTimesText}
-            </p>
-          </button>
           <button type="button" onClick={() => setActiveTab("api")} className="w-full cursor-pointer rounded-[1.4rem] border border-purple-100/80 bg-white p-4 text-left shadow-[0_12px_34px_rgba(20,9,42,0.07)] transition hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#475569]">
@@ -2529,10 +2668,10 @@ function AdminDashboardContent({
               </span>
             </div>
             <p className="mt-2 text-xl font-bold text-[#14092A] sm:text-2xl">
-              All Connected
+              Needs Setup
             </p>
             <p className="mt-0.5 text-[11px] text-[#475569]">
-              AI Writer &amp; Email Sender active
+              AI Writer &amp; Email Sender credentials
             </p>
           </button>
           <button type="button" onClick={() => setActiveTab("unsubscribed")} className="w-full cursor-pointer rounded-[1.4rem] border border-purple-100/80 bg-white p-4 text-left shadow-[0_12px_34px_rgba(20,9,42,0.07)] transition hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 sm:p-5">
@@ -2559,62 +2698,19 @@ function AdminDashboardContent({
       <FadeIn delay={100}>
         {activeTab === "dashboard" && (
           <section className="space-y-5">
-            <div className="relative overflow-hidden rounded-[1.6rem] border border-[#38205F] bg-[#1B1030] p-5 text-white shadow-[0_16px_38px_rgba(27,16,48,0.18)] sm:p-6">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-purple-500/20 blur-3xl" />
-              <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-400/10 text-purple-200 ring-1 ring-purple-300/20"><Users className="h-5 w-5" /></span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-purple-300">Team invitations (FSudoLab)</p>
-                    <p className="mt-1 text-sm leading-relaxed text-purple-200">Invite employees or owners to join the FSudoLab workspace. They get an email link and choose their own password.</p>
-                  </div>
-                </div>
-                <div className="relative grid shrink-0 gap-2 sm:flex">
-                  <button type="button" onClick={handleOpenAdminInvite} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6D28D9] to-[#A855F7] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-950/20 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-                    <UserPlus className="h-4 w-4" />Invite Member
-                  </button>
-                  <button type="button" onClick={() => setActiveTab("users")} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-                    Open Users &amp; Permissions
-                  </button>
-                </div>
-              </div>
-            </div>
+            <AdminOverviewCards
+              users={users}
+              blockedContacts={blockedList}
+              auditEvents={adminAuditEvents}
+              auditLoading={adminAuditLoading}
+              auditError={adminAuditError}
+              onNavigate={handleAdminTabChange}
+              onOpenInvite={handleOpenAdminInvite}
+              onResendInvite={handleResendInvite}
+              onCancelInvite={handleCancelInvite}
+            />
 
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div className="rounded-[1.6rem] border border-purple-100 bg-white p-5 shadow-[0_12px_34px_rgba(20,9,42,0.07)] sm:p-6">
-                <h3 className="text-base font-bold text-[#14092A]">Company / Workspace</h3>
-                <p className="mt-1 text-sm text-[#64748B]">Details shown in your workspace and future team invites.</p>
-                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
-                  Company Name
-                  <input value="FSudoLab" readOnly className="mt-2 w-full cursor-not-allowed rounded-xl border border-purple-100 bg-slate-50 px-3.5 py-3 text-sm font-normal text-[#64748B]" />
-                </label>
-                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
-                  Company Website
-                  <input placeholder="https://example.com" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal text-[#14092A] outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" />
-                </label>
-                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
-                  Company Description
-                  <textarea rows={3} placeholder="What does your company do?" className="mt-2 w-full resize-y rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal text-[#14092A] outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" />
-                </label>
-              </div>
-
-              <div className="rounded-[1.6rem] border border-purple-100 bg-white p-5 shadow-[0_12px_34px_rgba(20,9,42,0.07)] sm:p-6">
-                <h3 className="text-base font-bold text-[#14092A]">Workspace Setup</h3>
-                <p className="mt-1 text-sm text-[#64748B]">Useful details for company email outreach and team access.</p>
-                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
-                  Company Sending Address
-                  <input defaultValue="hello@fsudolab.com" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal text-[#14092A] outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" />
-                </label>
-                <label className="mt-4 block text-sm font-semibold text-[#14092A]">
-                  Industry / Type
-                  <input placeholder="e.g., Software, healthcare, retail" className="mt-2 w-full rounded-xl border border-purple-100 bg-[#FAF8FF] px-3.5 py-3 text-sm font-normal text-[#14092A] outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/15" />
-                </label>
-              </div>
-            </div>
           </section>
-        )}
-        {activeTab === "rules" && (
-          <AdminSendingRulesTab rules={rules} onSaveRules={handleSaveRules} />
         )}
         {activeTab === "users" && (
           <AdminUsersTab
@@ -2633,7 +2729,13 @@ function AdminDashboardContent({
             onAddBlocked={handleAddBlocked}
           />
         )}
-        {activeTab === "auditLog" && <AdminAuditLogTab />}
+        {activeTab === "auditLog" && (
+          <AdminAuditLogTab
+            events={adminAuditEvents}
+            isLoading={adminAuditLoading}
+            loadError={adminAuditError}
+          />
+        )}
         {activeTab === "settings" && <AdminSettingsTab />}
         {activeTab === "profile" && (
           <AdminProfileTab
@@ -2686,6 +2788,11 @@ function DashboardContent() {
   }, [router]);
 
   const handleSignOut = async () => {
+    try {
+      await recordAccountActivity("Signed out", "Signed out of the AImail workspace.");
+    } catch (error) {
+      console.error("Could not record sign-out activity.", error);
+    }
     await signOut();
     router.replace("/login");
     router.refresh();
@@ -2694,7 +2801,7 @@ function DashboardContent() {
   if (checkingSession || !session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF8FF] text-sm font-medium text-[#475569]">
-        Loading aeMAIL Dashboard...
+        Loading AImail Dashboard...
       </div>
     );
   }
@@ -2703,7 +2810,22 @@ function DashboardContent() {
     return <OwnerDashboardContent roleLabel={session.label} onSignOut={handleSignOut} initialProfile={session} />;
   }
   if (session.role === "admin") {
-    return <AdminDashboardContent roleLabel={session.label} onSignOut={handleSignOut} />;
+    return (
+      <AdminDashboardContent
+        roleLabel={session.label}
+        onSignOut={handleSignOut}
+        initialProfile={{
+          id: session.employeeId || "ADM-0001",
+          firstName: session.firstName,
+          lastName: session.lastName,
+          name: session.fullName,
+          email: session.email,
+          phone: session.phone,
+          department: session.department,
+          photo: session.photo,
+        }}
+      />
+    );
   }
   return (
     <EmployeeDashboardContent
@@ -2719,7 +2841,7 @@ export default function DashboardPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-[#FAF8FF] text-sm font-medium text-[#475569]">
-          Loading aeMAIL Dashboard...
+          Loading AImail Dashboard...
         </div>
       }
     >

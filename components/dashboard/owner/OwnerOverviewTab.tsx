@@ -12,7 +12,13 @@ import {
   Layers,
   UserPlus,
 } from "lucide-react";
-import type { OwnerCampaignItem, OwnerTab, QueueLogItem } from "../types";
+import type {
+  OwnerCampaignItem,
+  OwnerAccountActivity,
+  OwnerPendingDraftItem,
+  OwnerTab,
+  QueueLogItem,
+} from "../types";
 
 type DateRangeKey = "7d" | "30d" | "1y";
 
@@ -38,6 +44,16 @@ function getAlertDetails(action: string): string {
   if (action === "View Blocked List") return "Protected contacts are read from the workspace suppression list and are excluded from future sending.";
   if (action === "View Queue") return "Queued and pending draft totals are calculated from live queue and draft records.";
   return "This notice reflects live workspace activity.";
+}
+
+function formatWaitingDuration(createdAt: string): string {
+  const created = new Date(createdAt);
+  if (Number.isNaN(created.getTime())) return "Waiting";
+  const elapsedMinutes = Math.max(0, Math.floor((Date.now() - created.getTime()) / 60000));
+  if (elapsedMinutes < 60) return `${elapsedMinutes}m`;
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `${elapsedHours}h`;
+  return `${Math.floor(elapsedHours / 24)}d`;
 }
 
 function buildSmoothPath(
@@ -77,19 +93,23 @@ function buildAreaPath(
 interface OwnerOverviewTabProps {
   onTabChange: (tab: OwnerTab) => void;
   onInviteEmployee: () => void;
+  onOpenPendingReviews: () => void;
   queueLogs: QueueLogItem[];
   campaigns: OwnerCampaignItem[];
-  waitingForCheck: number;
+  pendingDrafts: OwnerPendingDraftItem[];
   blockedCount: number;
+  workActivity: OwnerAccountActivity[];
 }
 
 export function OwnerOverviewTab({
   onTabChange,
   onInviteEmployee,
+  onOpenPendingReviews,
   queueLogs,
   campaigns,
-  waitingForCheck,
+  pendingDrafts,
   blockedCount,
+  workActivity,
 }: OwnerOverviewTabProps) {
   const [range, setRange] = useState<DateRangeKey>("7d");
   const [tooltip, setTooltip] = useState<{
@@ -153,6 +173,26 @@ export function OwnerOverviewTab({
   const queuedCount = queueLogs.filter((log) => log.status === "Approved / Queued").length;
   const sentCount = queueLogs.filter((log) => log.status === "Sent").length;
   const runningCampaignCount = campaigns.filter((campaign) => campaign.status === "Running").length;
+  const waitingForCheck = pendingDrafts.length;
+  const recentActivityAlerts: OwnerAlertPreview[] = workActivity.slice(0, 3).map((event) => ({
+    icon: Activity,
+    color: "text-[#6D28D9]",
+    iconBg: "bg-purple-50",
+    msg: `${event.actorName} — ${event.action}`,
+    time: event.time,
+    action: "View Activity Logs",
+    tab: "queue",
+  }));
+  const oldestPendingDraft = pendingDrafts.reduce<OwnerPendingDraftItem | null>(
+    (oldest, draft) =>
+      !oldest || new Date(draft.createdAt).getTime() < new Date(oldest.createdAt).getTime()
+        ? draft
+        : oldest,
+    null
+  );
+  const employeeCheckedCount = queueLogs.filter(
+    (log) => log.checkedByRole === "Employee"
+  ).length;
 
   const checkedPoints = trend.map((p, i) => ({ x: i, y: p.checked }));
   const sentPoints = trend.map((p, i) => ({ x: i, y: p.sent }));
@@ -205,6 +245,55 @@ export function OwnerOverviewTab({
           </div>
         </div>
       </div>
+
+      {/* Review Progress */}
+      <section className="overflow-hidden rounded-[1.6rem] border border-[#E8E1F2] bg-white shadow-[0_12px_34px_rgba(20,9,42,0.07)]">
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <Clock className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#6D28D9]">
+                Team workflow
+              </p>
+              <h2 className="mt-1 text-lg font-bold text-[#14092A]">Review Progress</h2>
+              <p className="mt-1 text-sm text-[#64748B]">
+                Track drafts that are waiting for employee review.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenPendingReviews}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-4 py-2.5 text-xs font-bold text-[#6D28D9] transition-colors hover:bg-purple-100"
+          >
+            Open pending reviews
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-1 gap-px border-t border-[#EEE8F5] bg-[#EEE8F5] sm:grid-cols-3">
+          <div className="bg-[#FCFAFF] px-5 py-4">
+            <p className="text-xs font-semibold text-[#64748B]">Pending drafts</p>
+            <p className="mt-1 text-2xl font-bold text-[#14092A]">{waitingForCheck}</p>
+            <p className="mt-1 text-[11px] text-[#64748B]">Waiting for employee review</p>
+          </div>
+          <div className="bg-[#FCFAFF] px-5 py-4">
+            <p className="text-xs font-semibold text-[#64748B]">Oldest waiting</p>
+            <p className="mt-1 text-2xl font-bold text-[#14092A]">
+              {oldestPendingDraft ? formatWaitingDuration(oldestPendingDraft.createdAt) : "—"}
+            </p>
+            <p className="mt-1 text-[11px] text-[#64748B]">
+              {oldestPendingDraft ? oldestPendingDraft.name : "No pending drafts"}
+            </p>
+          </div>
+          <div className="bg-[#FCFAFF] px-5 py-4">
+            <p className="text-xs font-semibold text-[#64748B]">Employee checked</p>
+            <p className="mt-1 text-2xl font-bold text-[#14092A]">{employeeCheckedCount}</p>
+            <p className="mt-1 text-[11px] text-[#64748B]">Queue items reviewed by employees</p>
+          </div>
+        </div>
+      </section>
 
       {/* Outreach activity chart */}
       <div className="overflow-hidden rounded-[1.6rem] border border-[#E8E1F2] bg-white shadow-[0_12px_34px_rgba(20,9,42,0.07)]">
@@ -563,7 +652,7 @@ export function OwnerOverviewTab({
           <span className="pl-10 text-[11px] font-medium text-[#64748B] sm:pl-0">Select an alert to view details</span>
         </div>
         <div className="space-y-2.5 p-3 sm:p-5">
-          {[
+          {(recentActivityAlerts.length > 0 ? recentActivityAlerts : [
             {
               icon: CheckCircle2,
               color: "text-emerald-500",
@@ -571,7 +660,7 @@ export function OwnerOverviewTab({
               msg: `${sentCount} emails sent across the workspace.`,
               time: "Live workspace data",
               action: "View Activity Logs",
-              tab: "queue" as OwnerTab,
+              tab: "sendQueue" as OwnerTab,
             },
             {
               icon: AlertTriangle,
@@ -591,7 +680,7 @@ export function OwnerOverviewTab({
               action: "View Queue",
               tab: "queue" as OwnerTab,
             },
-          ].map((alert, i) => {
+          ]).map((alert, i) => {
             const Icon = alert.icon;
             return (
               <button
@@ -607,10 +696,6 @@ export function OwnerOverviewTab({
                   <span className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                     <span className="text-sm font-semibold leading-snug text-[#14092A]">{alert.msg}</span>
                     <span className="shrink-0 text-[11px] text-[#64748B]">{alert.time}</span>
-                  </span>
-                  <span className="mt-2 inline-flex min-h-8 items-center gap-1 rounded-lg bg-purple-50 px-2.5 text-[11px] font-bold text-[#6D28D9] transition-colors group-hover:bg-purple-100">
-                    {alert.action}
-                    <ChevronRight className="h-3.5 w-3.5" />
                   </span>
                 </span>
                 <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#94A3B8] transition-transform group-hover:translate-x-0.5 group-hover:text-[#6D28D9] sm:mt-0" />

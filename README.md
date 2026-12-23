@@ -1,6 +1,6 @@
-# AIMail
+# AImail
 
-AIMail is an internal web app for company email outreach. Saved campaign settings guide Lead Discovery when it prepares drafts. Employees review each draft before it enters the send queue.
+AImail is an internal web app for company email outreach. Saved campaign settings guide Lead Discovery when it prepares drafts. Employees review each draft before it enters the send queue.
 
 ## How it works
 
@@ -28,7 +28,7 @@ Queued drafts can be moved back to Pending Check for another review.
 
 The earlier write-up described a separate owner-approval step, a fixed three-times-a-day sender, and a specific email provider. The product is simpler now:
 
-- One product name: **AIMail**.
+- One product name: **AImail**.
 - Saving the AI Campaign is what creates the drafts.
 - The employee check happens in **Pending Check**. Approval goes straight to the queue.
 - Sending follows the **time and schedule** saved with the campaign, then goes out to the addresses on the list.

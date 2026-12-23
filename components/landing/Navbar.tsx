@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
 
 const NAV_LINKS = [
   { label: "Workflow", href: "#workflow" },
@@ -21,12 +22,7 @@ export function Navbar() {
           href="/"
           className="flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B18E6] rounded-lg"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/Glossy%20Violet%20aeMAIL%20Wordmark.png"
-            alt="aeMAIL logo"
-            className="h-9 sm:h-10 w-auto object-contain"
-          />
+          <BrandLogo size="md" />
         </Link>
 
         {/* Desktop Navigation */}

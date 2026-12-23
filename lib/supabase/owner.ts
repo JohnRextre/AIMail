@@ -1,6 +1,7 @@
 import type {
   OwnerCampaignItem,
   OwnerCampaignStatus,
+  OwnerPendingDraftItem,
   UnsubscribeItem,
 } from "@/components/dashboard/types";
 import { createClient } from "@/lib/supabase/client";
@@ -137,6 +138,18 @@ type BlockedRecord = {
   created_at: string;
 };
 
+type PendingDraftRecord = {
+  id: string;
+  name: string;
+  email: string;
+  company: string;
+  subject: string;
+  body: string;
+  body_html: string | null;
+  campaign_id: string | null;
+  created_at: string;
+};
+
 export async function fetchOwnerWorkspaceData() {
   const supabase = createClient();
   const [campaignResult, blockedResult, draftResult, profileResult, queueLogs] = await Promise.all([
@@ -150,8 +163,9 @@ export async function fetchOwnerWorkspaceData() {
       .order("created_at", { ascending: false }),
     supabase
       .from("drafts")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "Pending Check"),
+      .select("id, name, email, company, subject, body, body_html, campaign_id, created_at")
+      .eq("status", "Pending Check")
+      .order("created_at", { ascending: false }),
     supabase
       .from("profiles")
       .select("id, full_name, role"),
@@ -195,6 +209,23 @@ export async function fetchOwnerWorkspaceData() {
       sampleSubject: campaign.sample_subject,
       sampleBody: campaign.sample_body,
     }));
+  const campaignNames = new Map(
+    ((campaignResult.data ?? []) as unknown as CampaignRecord[])
+      .map((campaign) => [campaign.id, campaign.name])
+  );
+  const pendingDrafts: OwnerPendingDraftItem[] = (
+    (draftResult.data ?? []) as unknown as PendingDraftRecord[]
+  ).map((draft) => ({
+    id: draft.id,
+    name: draft.name,
+    email: draft.email,
+    company: draft.company,
+    subject: draft.subject,
+    body: draft.body,
+    bodyHtml: draft.body_html ?? undefined,
+    campaignName: (draft.campaign_id && campaignNames.get(draft.campaign_id)) || "No campaign",
+    createdAt: draft.created_at,
+  }));
 
   const blockedContacts: UnsubscribeItem[] = ((blockedResult.data ?? []) as BlockedRecord[]).map((item) => ({
     id: item.id,
@@ -215,6 +246,6 @@ export async function fetchOwnerWorkspaceData() {
     campaigns,
     blockedContacts,
     queueLogs: queueLogsWithActors,
-    waitingForCheck: draftResult.count ?? 0,
+    pendingDrafts,
   };
 }

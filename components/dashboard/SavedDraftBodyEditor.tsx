@@ -336,7 +336,7 @@ export const SavedDraftBodyEditor = forwardRef<
 
     printWindow.opener = null;
     const printDocument = printWindow.document;
-    printDocument.title = subject.trim() || "AIMail draft";
+    printDocument.title = subject.trim() || "AImail draft";
 
     const style = printDocument.createElement("style");
     style.textContent = `

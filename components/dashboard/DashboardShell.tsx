@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
 import type { AdminTab, DashboardTab, OwnerTab } from "./types";
+import { BrandLogo } from "@/components/BrandLogo";
 
 // ─── Employee Shell ───────────────────────────────────────────────────────────
 
@@ -42,16 +43,6 @@ interface DashboardShellProps {
   onSignOut?: () => void;
   roleLabel: string;
   children: ReactNode;
-}
-
-function DashboardBrand({ compact = false }: { compact?: boolean }) {
-  return (
-    <span className={`inline-flex items-center gap-1 font-extrabold tracking-tight ${compact ? "text-lg" : "text-xl"}`}>
-      <span className="text-[#14092A]">AI</span>
-      <span className="bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] bg-clip-text text-transparent">Mail</span>
-      <span className="h-1.5 w-1.5 rounded-full bg-[#9D2BFF]" />
-    </span>
-  );
 }
 
 interface MobileMoreItem {
@@ -260,11 +251,11 @@ export function DashboardShell({
         >
           {!sidebarCollapsed ? (
             <Link href="/" className="flex items-center">
-              <DashboardBrand />
+              <BrandLogo />
             </Link>
           ) : (
-            <Link href="/" className="flex items-center" title="aeMAIL">
-              <DashboardBrand compact />
+            <Link href="/" className="flex items-center" title="AImail">
+              <BrandLogo compact />
             </Link>
           )}
 
@@ -381,7 +372,7 @@ export function DashboardShell({
         <header className="sticky top-0 z-40 flex items-center justify-between border-b border-purple-100 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="flex items-center">
             <Link href="/" className="flex items-center">
-              <DashboardBrand />
+              <BrandLogo />
             </Link>
           </div>
           <div className="flex items-center gap-2">
@@ -652,11 +643,11 @@ export function OwnerDashboardShell({
         >
           {!sidebarCollapsed ? (
             <Link href="/" className="flex items-center">
-              <DashboardBrand />
+              <BrandLogo />
             </Link>
           ) : (
-            <Link href="/" className="flex items-center" title="aeMAIL">
-              <DashboardBrand compact />
+            <Link href="/" className="flex items-center" title="AImail">
+              <BrandLogo compact />
             </Link>
           )}
           {!sidebarCollapsed && (
@@ -735,7 +726,7 @@ export function OwnerDashboardShell({
         <header className="sticky top-0 z-40 flex items-center justify-between border-b border-purple-100 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="flex items-center">
             <Link href="/" className="flex items-center">
-              <DashboardBrand />
+              <BrandLogo />
             </Link>
           </div>
           <div className="flex items-center gap-2">
@@ -837,7 +828,6 @@ export function AdminDashboardShell({
     icon: typeof SlidersHorizontal;
   }[] = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "rules", label: "Sending & Batch Rules", icon: SlidersHorizontal },
     { id: "users", label: "Users & Permissions", icon: Users },
     { id: "api", label: "API Connections", icon: KeyRound },
     { id: "unsubscribed", label: "Unsubscribed List", icon: UserX },
@@ -866,17 +856,11 @@ export function AdminDashboardShell({
         >
           {!sidebarCollapsed ? (
             <Link href="/" className="flex items-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <span className="text-xl font-extrabold tracking-tight text-[#14092A]">AI <span className="bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] bg-clip-text text-transparent">Mail</span><span className="ml-1 text-[#9D2BFF]">•</span></span>
+              <BrandLogo />
             </Link>
           ) : (
-            <Link href="/" className="flex items-center" title="aeMAIL">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/images/Glossy%20Purple%20Ae%20Orbit%20Logo.png"
-                alt="aeMAIL icon"
-                className="h-8 w-8 object-contain"
-              />
+            <Link href="/" className="flex items-center" title="AImail">
+              <BrandLogo compact />
             </Link>
           )}
           {!sidebarCollapsed && (
@@ -972,8 +956,7 @@ export function AdminDashboardShell({
         <header className="sticky top-0 z-40 flex items-center justify-between border-b border-purple-100 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="flex items-center">
             <Link href="/" className="flex items-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <span className="text-xl font-extrabold tracking-tight text-[#14092A]">AI <span className="bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] bg-clip-text text-transparent">Mail</span><span className="ml-1 text-[#9D2BFF]">•</span></span>
+              <BrandLogo />
             </Link>
           </div>
           <div className="flex items-center gap-2">
@@ -1013,7 +996,6 @@ export function AdminDashboardShell({
           <MobileMoreMenu
             id="admin-more-menu"
             items={[
-              { id: "api", label: "API Connections", icon: KeyRound, active: activeTab === "api", onSelect: () => handleSelectTab("api") },
               { id: "auditLog", label: "Audit Log", icon: History, active: activeTab === "auditLog", onSelect: () => handleSelectTab("auditLog") },
               { id: "settings", label: "Settings", icon: Settings2, active: activeTab === "settings", onSelect: () => handleSelectTab("settings") },
             ]}
@@ -1026,9 +1008,9 @@ export function AdminDashboardShell({
         <nav className="fixed inset-x-0 bottom-0 z-[60] grid grid-cols-5 border-t border-purple-100 bg-white/95 px-1.5 py-2 shadow-[0_-8px_24px_rgba(20,9,42,0.10)] backdrop-blur lg:hidden" aria-label="Admin quick navigation">
           {[
             { id: "dashboard" as AdminTab, label: "Overview", icon: LayoutDashboard },
-            { id: "rules" as AdminTab, label: "Rules", icon: SlidersHorizontal },
             { id: "users" as AdminTab, label: "Team", icon: Users },
             { id: "unsubscribed" as AdminTab, label: "Blocked", icon: UserX },
+            { id: "api" as AdminTab, label: "API", icon: KeyRound },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -1038,7 +1020,7 @@ export function AdminDashboardShell({
               </button>
             );
           })}
-          <button type="button" onClick={() => setMoreMenuOpen((open) => !open)} aria-expanded={moreMenuOpen} aria-controls="admin-more-menu" className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "api" || activeTab === "auditLog" || activeTab === "settings" ? "text-[#6D28D9]" : "text-[#64748B]"}`}>
+          <button type="button" onClick={() => setMoreMenuOpen((open) => !open)} aria-expanded={moreMenuOpen} aria-controls="admin-more-menu" className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${moreMenuOpen || activeTab === "auditLog" || activeTab === "settings" ? "text-[#6D28D9]" : "text-[#64748B]"}`}>
             <Ellipsis className="h-4 w-4" />
             More
           </button>

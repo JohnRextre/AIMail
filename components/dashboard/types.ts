@@ -30,7 +30,6 @@ export type OwnerTab =
 
 export type AdminTab =
   | "dashboard"
-  | "rules"
   | "users"
   | "api"
   | "unsubscribed"
@@ -163,10 +162,49 @@ export interface QueueLogItem {
   attachments?: DraftAttachment[];
 }
 
+export interface OwnerPendingDraftItem {
+  id: string;
+  name: string;
+  email: string;
+  company: string;
+  subject: string;
+  body: string;
+  bodyHtml?: string;
+  campaignName: string;
+  createdAt: string;
+}
+
 export interface AccountActivity {
   id: string;
   action: string;
   detail: string;
+  time: string;
+  sortAt?: string;
+}
+
+export type AdminAuditArea =
+  | "Users & permissions"
+  | "Sending rules"
+  | "API connections"
+  | "Suppression list"
+  | "Admin settings";
+
+export type AdminAuditActivityType =
+  | "Team & access"
+  | "Configuration"
+  | "Protection"
+  | "Notifications";
+
+export interface AdminAuditEvent {
+  id: string;
+  actorName: string;
+  action: string;
+  area: AdminAuditArea;
+  activityType: AdminAuditActivityType;
+  target: string;
+  details: string;
+  previousValue: string;
+  newValue: string;
   time: string;
   sortAt?: string;
 }
@@ -751,7 +789,7 @@ export const INITIAL_ADMIN_USERS: AdminUserAccount[] = [
     name: "System Admin",
     email: "admin@fsudolab.com",
     role: "System Admin",
-    accessSummary: "Manage sending rules, users, API keys, and blocked list",
+    accessSummary: "Manage users, API keys, and blocked list",
     status: "Active",
   },
   {

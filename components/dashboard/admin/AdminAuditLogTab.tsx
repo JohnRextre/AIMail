@@ -17,6 +17,7 @@ import {
   OwnerSelect,
   type OwnerSelectOption,
 } from "../owner/OwnerSelect";
+import type { AdminAuditEvent } from "../types";
 
 type AuditArea =
   | "Users & permissions"
@@ -31,19 +32,6 @@ type ActivityType =
   | "Notifications";
 type ActivityFilter = "All" | ActivityType;
 type AreaFilter = "All areas" | AuditArea;
-
-interface SampleAuditEvent {
-  id: string;
-  time: string;
-  actor: string;
-  action: string;
-  area: AuditArea;
-  activityType: ActivityType;
-  target: string;
-  details: string;
-  previousValue: string;
-  newValue: string;
-}
 
 const AREA_OPTIONS: OwnerSelectOption<AreaFilter>[] = [
   { value: "All areas", label: "All areas" },
@@ -67,74 +55,11 @@ const ACTIVITY_FILTERS: ActivityFilter[] = [
   "Notifications",
 ];
 
-const SAMPLE_AUDIT_EVENTS: SampleAuditEvent[] = [
-  {
-    id: "sample-1",
-    time: "Dec 9, 2026 • 3:42 PM",
-    actor: "Demo Admin",
-    action: "Updated sending rules",
-    area: "Sending rules",
-    activityType: "Configuration",
-    target: "Workspace daily limit",
-    details: "Changed the maximum number of emails allowed per day.",
-    previousValue: "40 emails per day",
-    newValue: "50 emails per day",
-  },
-  {
-    id: "sample-2",
-    time: "Dec 9, 2026 • 2:10 PM",
-    actor: "Demo Admin",
-    action: "Changed team role",
-    area: "Users & permissions",
-    activityType: "Team & access",
-    target: "alex@example.test",
-    details: "Updated the role assigned to this sample team account.",
-    previousValue: "Invite Sent",
-    newValue: "Employee",
-  },
-  {
-    id: "sample-3",
-    time: "Dec 8, 2026 • 4:35 PM",
-    actor: "Demo Admin",
-    action: "Updated API connection",
-    area: "API connections",
-    activityType: "Configuration",
-    target: "AI Writer connection",
-    details: "Updated the sample provider connection configuration.",
-    previousValue: "Disconnected",
-    newValue: "Connected",
-  },
-  {
-    id: "sample-4",
-    time: "Dec 8, 2026 • 11:18 AM",
-    actor: "Demo Admin",
-    action: "Added suppression entry",
-    area: "Suppression list",
-    activityType: "Protection",
-    target: "sample.contact@example.test",
-    details: "Added this sample address to the blocked contact list.",
-    previousValue: "Not blocked",
-    newValue: "Auto-Blocked",
-  },
-  {
-    id: "sample-5",
-    time: "Dec 7, 2026 • 9:05 AM",
-    actor: "Demo Admin",
-    action: "Changed notification preferences",
-    area: "Admin settings",
-    activityType: "Notifications",
-    target: "Provider status alerts",
-    details: "Changed the provider status notification preference.",
-    previousValue: "Off",
-    newValue: "On",
-  },
-];
-
 function AuditEventDetailsModal({
   event,
   onClose,
 }: {
-  event: SampleAuditEvent;
+  event: AdminAuditEvent;
   onClose: () => void;
 }) {
   const modal = (
@@ -154,7 +79,7 @@ function AuditEventDetailsModal({
         <header className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#14092A] via-[#1E0E3F] to-[#2A1458] px-5 py-5 text-white sm:px-7">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-purple-200">
-              Sample audit event · {event.area}
+              Admin audit event · {event.area}
             </p>
             <h2
               id="audit-event-title"
@@ -183,7 +108,7 @@ function AuditEventDetailsModal({
                 Admin
               </p>
               <p className="mt-1 text-sm font-semibold text-[#14092A]">
-                {event.actor}
+                {event.actorName}
               </p>
             </div>
             <div>
@@ -235,7 +160,7 @@ function AuditEventDetailsModal({
 
           <p className="flex items-start gap-2 rounded-xl bg-[#FAF8FF] p-3 text-xs leading-relaxed text-[#4C1D95]">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#4C1D95]" />
-            This is sample data for preview only, not a real audit record.
+            This event is stored in the workspace audit log.
           </p>
         </div>
       </section>
@@ -247,7 +172,15 @@ function AuditEventDetailsModal({
     : createPortal(modal, document.body);
 }
 
-export function AdminAuditLogTab() {
+export function AdminAuditLogTab({
+  events,
+  isLoading,
+  loadError,
+}: {
+  events: AdminAuditEvent[];
+  isLoading: boolean;
+  loadError: string;
+}) {
   const [search, setSearch] = useState("");
   const [areaFilter, setAreaFilter] = useState<AreaFilter>("All areas");
   const [activityFilter, setActivityFilter] =
@@ -255,13 +188,13 @@ export function AdminAuditLogTab() {
   const [showCount, setShowCount] = useState(10);
   const [page, setPage] = useState(1);
   const [selectedEvent, setSelectedEvent] =
-    useState<SampleAuditEvent | null>(null);
+    useState<AdminAuditEvent | null>(null);
 
   const query = search.trim().toLowerCase();
-  const filteredEvents = SAMPLE_AUDIT_EVENTS.filter((event) => {
+  const filteredEvents = events.filter((event) => {
     const matchesSearch =
       !query ||
-      event.actor.toLowerCase().includes(query) ||
+      event.actorName.toLowerCase().includes(query) ||
       event.action.toLowerCase().includes(query) ||
       event.area.toLowerCase().includes(query) ||
       event.target.toLowerCase().includes(query) ||
@@ -278,8 +211,8 @@ export function AdminAuditLogTab() {
   const pageItems = filteredEvents.slice(start, start + showCount);
   const countForActivity = (activity: ActivityFilter) =>
     activity === "All"
-      ? SAMPLE_AUDIT_EVENTS.length
-      : SAMPLE_AUDIT_EVENTS.filter(
+      ? events.length
+      : events.filter(
           (event) => event.activityType === activity
         ).length;
   const resetPage = () => setPage(1);
@@ -302,16 +235,27 @@ export function AdminAuditLogTab() {
               </p>
               <h2 className="mt-1 text-lg font-bold sm:text-xl">Audit Log</h2>
               <p className="mt-1 max-w-xl text-xs leading-relaxed text-purple-200 sm:text-sm">
-                Sample entries only; database logging is not connected yet.
+                Review real account and workspace changes recorded by admins.
               </p>
             </div>
           </div>
           <span className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white sm:ml-auto">
             <Activity className="h-3.5 w-3.5 text-purple-200" />
-            {SAMPLE_AUDIT_EVENTS.length} sample log entries
+            {events.length} audit log entries
           </span>
         </div>
       </header>
+
+      {isLoading && (
+        <p className="rounded-2xl border border-purple-100 bg-white px-4 py-3 text-sm text-[#64748B]">
+          Loading audit events...
+        </p>
+      )}
+      {!isLoading && loadError && (
+        <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </p>
+      )}
 
       <section aria-label="Filter audit events" className="space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -414,7 +358,7 @@ export function AdminAuditLogTab() {
                 <div>
                   <p className="font-semibold text-[#64748B]">Admin</p>
                   <p className="mt-0.5 font-medium text-[#14092A]">
-                    {event.actor}
+                    {event.actorName}
                   </p>
                 </div>
                 <div>
@@ -475,7 +419,7 @@ export function AdminAuditLogTab() {
                       className="transition-colors hover:bg-purple-50/30"
                     >
                       <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-[#14092A]">
-                        {event.actor}
+                        {event.actorName}
                       </td>
                       <td className="px-4 py-3 text-xs font-medium text-[#14092A]">
                         {event.action}

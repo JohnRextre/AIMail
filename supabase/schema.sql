@@ -1,4 +1,4 @@
--- AIMail schema for the current app (not the old documentation).
+-- AImail schema for the current app (not the old documentation).
 -- Run this once in the Supabase SQL Editor.
 -- Status and role values match the TypeScript unions in components/dashboard/types.ts.
 

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Filter,
+  History,
   MailCheck,
   Pencil,
   Sparkles,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
 import { EditDraftModal } from "./EditDraftModal";
-import type { DashboardTab, DraftItem, SavedEmailItem } from "./types";
+import type { AccountActivity, DashboardTab, DraftItem, SavedEmailItem } from "./types";
 
 interface DashboardOverviewTabProps {
   pendingCount: number;
@@ -21,6 +22,7 @@ interface DashboardOverviewTabProps {
   sentTodayCount: number;
   drafts: DraftItem[];
   savedEmails: SavedEmailItem[];
+  accountActivity: AccountActivity[];
   onTabChange: (tab: DashboardTab) => void;
   onApproveDraft: (id: string) => void;
   onUpdateDraft: (id: string, updates: Partial<DraftItem>) => void;
@@ -38,6 +40,7 @@ export function DashboardOverviewTab({
   sentTodayCount,
   drafts,
   savedEmails,
+  accountActivity,
   onTabChange,
   onApproveDraft,
   onUpdateDraft,
@@ -379,9 +382,31 @@ export function DashboardOverviewTab({
                 Recent Workspace Activity
               </h3>
 
-              <div className="mt-4 rounded-xl border border-dashed border-purple-200 bg-[#FAF8FF] px-4 py-8 text-center text-xs text-[#64748B]">
-                No recent workspace activity.
-              </div>
+              {accountActivity.length === 0 ? (
+                <div className="mt-4 rounded-xl border border-dashed border-purple-200 bg-[#FAF8FF] px-4 py-8 text-center text-xs text-[#64748B]">
+                  No recent workspace activity.
+                </div>
+              ) : (
+                <div className="mt-4 space-y-2">
+                  {accountActivity.slice(0, 3).map((event) => (
+                    <div
+                      key={event.id}
+                      className="flex items-start gap-3 rounded-xl border border-purple-100 bg-[#FAF8FF] p-3"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-100 text-[#6D28D9]">
+                        <History className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-[#14092A]">{event.action}</p>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[#64748B]">
+                          {event.detail}
+                        </p>
+                        <p className="mt-1 text-[10px] text-[#94A3B8]">{event.time}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="mt-5 border-t border-purple-100 pt-3.5">

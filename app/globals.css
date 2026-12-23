@@ -32,6 +32,10 @@ body {
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
 }
 
+.brand-logo {
+  font-family: var(--font-nunito), system-ui, sans-serif;
+}
+
 .draft-rich-text-editor ul,
 .draft-rich-text-editor ol {
   margin: 0.5rem 0;
@@ -286,6 +290,24 @@ body[data-owner-theme="dark"] .owner-portal-dialog .draft-email-paper [class~="t
 
 body[data-owner-theme="dark"] .owner-portal-dialog .draft-email-paper [class~="text-slate-700"] {
   color: #334155 !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog .owner-draft-email-paper {
+  background-color: #21182c !important;
+  border-color: #453650 !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog .owner-draft-email-paper [class*="border-slate-200"] {
+  border-color: #453650 !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog .owner-draft-email-paper [class~="text-[#14092A]"] {
+  color: #f5effa !important;
+}
+
+body[data-owner-theme="dark"] .owner-portal-dialog .owner-draft-email-paper [class~="text-[#64748B]"],
+body[data-owner-theme="dark"] .owner-portal-dialog .owner-draft-email-paper [class~="text-[#475569]"] {
+  color: #b7aac6 !important;
 }
 
 body[data-owner-theme="dark"] .owner-portal-dialog [class~="text-[#4C1D95]"] {

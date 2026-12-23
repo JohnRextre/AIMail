@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Check, CheckCircle2, Clock3, Eye, EyeOff, Mail, ShieldCheck, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isAdminSetupComplete } from "@/lib/supabase/setup-status";
+import { BrandLogo } from "@/components/BrandLogo";
 
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-purple-200 bg-white px-3.5 py-2.5 text-sm text-[#14092A] outline-none transition focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-500/20";
@@ -22,15 +23,6 @@ function passwordStrength(password: string) {
   if (met <= 1) return { label: "Weak", met, bar: "bg-red-500", text: "text-red-600" };
   if (met <= 3) return { label: "Medium", met, bar: "bg-amber-500", text: "text-amber-600" };
   return { label: "Strong", met, bar: "bg-emerald-500", text: "text-emerald-600" };
-}
-
-function Logo() {
-  return (
-    <span className="inline-flex items-center gap-1.5 text-2xl font-extrabold tracking-tight text-[#14092A]">
-      AI<span className="bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] bg-clip-text text-transparent">Mail</span>
-      <span className="h-2 w-2 rounded-full bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF]" />
-    </span>
-  );
 }
 
 export default function SetupPage() {
@@ -149,7 +141,7 @@ export default function SetupPage() {
     <main className="min-h-screen bg-[#FAF8FF] px-4 py-8 text-[#14092A] sm:px-6 sm:py-12">
       <div className="mx-auto w-full max-w-3xl">
         <div className="mb-6">
-          <Link href="/" aria-label="AIMail home"><Logo /></Link>
+          <Link href="/" aria-label="AImail home"><BrandLogo size="lg" /></Link>
         </div>
 
         {setupClosed === null ? (

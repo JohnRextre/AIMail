@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, KeyRound, Mail, ShieldCheck, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -63,11 +64,8 @@ export default function ForgotPasswordPage() {
 
       <div className="relative mx-auto flex min-h-[calc(100vh-3rem)] max-w-[1080px] flex-col sm:min-h-[calc(100vh-4rem)]">
         <header className="flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-2 text-white">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-sm font-black">A</span>
-            <span className="text-lg font-extrabold tracking-tight">
-              AI<span className="bg-gradient-to-r from-[#C4B5FD] to-[#E9D5FF] bg-clip-text text-transparent">Mail</span>
-            </span>
+          <Link href="/" className="inline-flex items-center text-white">
+            <BrandLogo tone="dark" size="md" />
           </Link>
           <Link href="/login" className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.07] px-4 py-2 text-sm font-semibold text-purple-100 transition hover:border-white/20 hover:bg-white/10">
             <ArrowLeft className="h-4 w-4" />
@@ -91,7 +89,7 @@ export default function ForgotPasswordPage() {
                   Restore access,<br />stay protected.
                 </h2>
                 <p className="mt-5 max-w-sm text-sm leading-7 text-purple-100/75">
-                  We&apos;ll send a secure, single-use link to the email address linked to your AIMail account.
+                  We&apos;ll send a secure, single-use link to the email address linked to your AImail account.
                 </p>
               </div>
 

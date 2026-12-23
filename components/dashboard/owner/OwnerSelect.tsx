@@ -19,6 +19,7 @@ interface OwnerSelectProps<Value extends string | number> {
   disabled?: boolean;
   containerClassName: string;
   portalOptions?: boolean;
+  variant?: "light" | "dark";
 }
 
 export function OwnerSelect<Value extends string | number>({
@@ -31,6 +32,7 @@ export function OwnerSelect<Value extends string | number>({
   disabled = false,
   containerClassName,
   portalOptions = false,
+  variant = "light",
 }: OwnerSelectProps<Value>) {
   const [isOpen, setIsOpen] = useState(false);
   const [portalPosition, setPortalPosition] = useState<{
@@ -85,7 +87,12 @@ export function OwnerSelect<Value extends string | number>({
       const bottomNavigationSpace = window.matchMedia("(max-width: 1023px)").matches ? 72 : 0;
       const spaceBelow = window.innerHeight - bottomNavigationSpace - rect.bottom - 8;
       const spaceAbove = rect.top - 8;
-      const openAbove = spaceBelow < Math.min(preferredHeight, 240) && spaceAbove > spaceBelow;
+      const mobileRequiredHeight = 170;
+      const openAbove =
+        spaceBelow < (window.matchMedia("(max-width: 1023px)").matches
+          ? mobileRequiredHeight
+          : Math.min(preferredHeight, 240)) &&
+        spaceAbove > spaceBelow;
       const availableSpace = openAbove ? spaceAbove : spaceBelow;
       const maxHeight = Math.max(80, Math.min(preferredHeight, availableSpace));
       const width = Math.min(rect.width, window.innerWidth - margin * 2);
@@ -125,7 +132,11 @@ export function OwnerSelect<Value extends string | number>({
         portalOptions
           ? "owner-portal-dialog z-[110]"
           : "absolute left-0 top-full z-30 mt-2 w-full sm:left-auto sm:right-0"
-      } max-h-72 overflow-y-auto rounded-2xl border border-purple-100 bg-white p-2 shadow-[0_12px_30px_rgba(20,9,42,0.14)]`}
+      } max-h-72 overflow-y-auto rounded-2xl border p-2 shadow-[0_12px_30px_rgba(20,9,42,0.14)] ${
+        variant === "dark"
+          ? "border-[#453650] bg-[#21182C]"
+          : "border-purple-100 bg-white"
+      }`}
     >
       {options.map((option) => {
         const isSelected = value === option.value;
@@ -139,13 +150,23 @@ export function OwnerSelect<Value extends string | number>({
               setIsOpen(false);
             }}
             className={`flex min-h-12 w-full items-center gap-2 rounded-xl px-3.5 text-left text-[15px] transition-colors ${
-              isSelected
-                ? "bg-purple-50 font-semibold text-[#4C1D95]"
-                : "text-[#14092A] hover:bg-purple-50"
+              variant === "dark"
+                ? isSelected
+                  ? "bg-[#30223F] font-semibold text-[#F5EFFA]"
+                  : "text-[#F5EFFA] hover:bg-[#30223F]"
+                : isSelected
+                  ? "bg-purple-50 font-semibold text-[#4C1D95]"
+                  : "text-[#14092A] hover:bg-purple-50"
             }`}
           >
             <span className="min-w-0 flex-1 truncate">{option.label}</span>
-            {isSelected && <Check className="h-4 w-4 shrink-0 text-[#6D28D9]" />}
+            {isSelected && (
+              <Check
+                className={`h-4 w-4 shrink-0 ${
+                  variant === "dark" ? "text-[#A855F7]" : "text-[#6D28D9]"
+                }`}
+              />
+            )}
           </button>
         );
       })}
@@ -165,18 +186,38 @@ export function OwnerSelect<Value extends string | number>({
           setPortalPosition(null);
           setIsOpen((open) => !open);
         }}
-        className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border bg-white px-4 text-sm text-[#14092A] shadow-none transition focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-60 ${
-          isOpen ? "border-blue-500" : "border-[#D8E1EC]"
+        className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-4 text-sm shadow-none transition focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${
+          variant === "dark"
+            ? isOpen
+              ? "border-blue-500 bg-[#21182C] text-[#F5EFFA] focus:ring-blue-500/20"
+              : "border-[#453650] bg-[#21182C] text-[#F5EFFA] focus:ring-blue-500/20"
+            : isOpen
+              ? "border-blue-500 bg-white text-[#14092A] focus:ring-blue-500/20"
+              : "border-[#D8E1EC] bg-white text-[#14092A] focus:ring-blue-500/20"
         }`}
       >
         <span className="flex min-w-0 items-center gap-1.5 truncate">
-          {prefix && <span className="shrink-0 text-[#64748B]">{prefix}</span>}
-          <span className={`truncate ${isPlaceholder ? "font-normal text-[#64748B]" : "font-medium"}`}>
+          {prefix && (
+            <span className={`shrink-0 ${variant === "dark" ? "text-[#B7AAC6]" : "text-[#64748B]"}`}>
+              {prefix}
+            </span>
+          )}
+          <span
+            className={`truncate ${
+              isPlaceholder
+                ? variant === "dark"
+                  ? "font-normal text-[#B7AAC6]"
+                  : "font-normal text-[#64748B]"
+                : "font-medium"
+            }`}
+          >
             {selectedOption?.label ?? (value === "" ? placeholder ?? "" : value)}
           </span>
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-[#64748B] transition-transform ${
+          className={`h-4 w-4 shrink-0 transition-transform ${
+            variant === "dark" ? "text-[#B7AAC6]" : "text-[#64748B]"
+          } ${
             isOpen ? "rotate-180" : ""
           }`}
         />

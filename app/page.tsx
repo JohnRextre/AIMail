@@ -16,6 +16,7 @@ import {
   UserX,
   X,
 } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
 
 interface SampleDraft {
   name: string;
@@ -59,7 +60,7 @@ const WORKFLOW_STEPS = [
     step: "01",
     title: "Upload & Clean List",
     description:
-      "Drop in your contact list and let AIMail remove duplicate emails and unsubscribed addresses right away.",
+      "Drop in your contact list and let AImail remove duplicate emails and unsubscribed addresses right away.",
     icon: FileSpreadsheet,
   },
   {
@@ -114,38 +115,6 @@ const BATCH_WINDOWS = [
   { time: "1:00 PM", label: "Afternoon Batch", note: "Midday follow-ups" },
   { time: "4:00 PM", label: "Late Afternoon Batch", note: "End-of-day wrap-up" },
 ];
-
-function BrandLogo({
-  tone = "light",
-  size = "md",
-}: {
-  tone?: "light" | "dark";
-  size?: "sm" | "md";
-}) {
-  const textSize = size === "sm" ? "text-base" : "text-xl sm:text-2xl";
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 font-extrabold tracking-tight ${textSize}`}
-    >
-      <span className={tone === "dark" ? "text-white" : "text-[#14092A]"}>
-        AI
-        <span
-          className={
-            tone === "dark"
-              ? "bg-gradient-to-r from-[#C4B5FD] to-[#E879F9] bg-clip-text text-transparent"
-              : "bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF] bg-clip-text text-transparent"
-          }
-        >
-          Mail
-        </span>
-      </span>
-      <span
-        aria-hidden="true"
-        className="h-2 w-2 rounded-full bg-gradient-to-r from-[#5B18E6] to-[#9D2BFF]"
-      />
-    </span>
-  );
-}
 
 function useTypewriter(subject: string, body: string, replayKey: number) {
   const currentKey = `${subject}::${body}::${replayKey}`;
@@ -363,7 +332,7 @@ export default function Home() {
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link
             href="/"
-            aria-label="AIMail Home"
+            aria-label="AImail Home"
             className="flex items-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B18E6]"
           >
             <BrandLogo tone="light" size="md" />
@@ -611,7 +580,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 3. Dark Midnight Purple Section — Scroll-Driven "How AIMail Works" */}
+        {/* 3. Dark Midnight Purple Section — Scroll-Driven "How AImail Works" */}
         <section
           id="workflow"
           className="relative flex min-h-[calc(100vh-4rem)] items-center overflow-hidden bg-[#14092A] py-12 text-white sm:py-16"
@@ -633,7 +602,7 @@ export default function Home() {
                   Step-by-Step
                 </span>
                 <h2 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-4xl">
-                  How AIMail Works
+                  How AImail Works
                 </h2>
                 <p className="mt-3 text-sm text-purple-200/80 sm:text-base">
                   Four simple steps from contact list to scheduled daily sending.
@@ -796,12 +765,12 @@ export default function Home() {
       {/* 6. Footer */}
       <footer className="mt-auto border-t border-purple-200 bg-gradient-to-r from-[#EDE9FE] via-[#F3E8FF] to-[#E9D5FF] py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-center sm:flex-row sm:px-6 sm:text-left lg:px-8">
-          <Link href="/" aria-label="AIMail Home" className="flex items-center">
+          <Link href="/" aria-label="AImail Home" className="flex items-center">
             <BrandLogo tone="light" size="md" />
           </Link>
 
           <p className="text-sm font-medium text-[#4C1D95]">
-            AIMail &mdash; Email Outreach System &bull; FSudoLab &copy; 2026
+            AImail &mdash; Email Outreach System &bull; FSudoLab &copy; 2026
           </p>
         </div>
       </footer>

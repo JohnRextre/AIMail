@@ -20,6 +20,24 @@ interface NotificationItem {
   unread: boolean;
 }
 
+type QueueItemRecord = {
+  id: string;
+  status: string;
+  recipient: string;
+  sent_at: string | null;
+  created_at: string;
+};
+
+function formatActivityTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+}
+
 export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -32,11 +50,9 @@ export function NotificationBell() {
     const supabase = createClient();
 
     const loadNotifications = async () => {
-      const [draftResult, queueResult, campaignResult, blockedResult, settingsResult] = await Promise.all([
+      const [draftResult, queueResult, settingsResult] = await Promise.all([
         supabase.from("drafts").select("id, created_at").eq("status", "Pending Check").order("created_at", { ascending: false }).limit(5),
         supabase.from("queue_items").select("id, status, recipient, sent_at, created_at").order("created_at", { ascending: false }).limit(10),
-        supabase.from("campaigns").select("id, name, status, updated_at").order("updated_at", { ascending: false }).limit(5),
-        supabase.from("blocked_contacts").select("id, email, created_at").order("created_at", { ascending: false }).limit(5),
         supabase.from("workspace_settings").select("campaign_alerts, sending_alerts, team_alerts").eq("id", 1).maybeSingle(),
       ]);
       if (!active) return;
@@ -56,45 +72,18 @@ export function NotificationBell() {
             unread: true,
           });
         }
-        const failed = (queueResult.data ?? []).filter((item) => item.status === "Failed");
-        if (failed.length > 0) {
-          items.push({
-            id: `failed-${failed.length}`,
-            icon: AlertTriangle,
-            iconColor: "text-red-600",
-            iconBg: "bg-red-50",
-            message: `${failed.length} email${failed.length === 1 ? " failed" : "s failed"} delivery.`,
-            time: "Recent sending activity",
-            unread: true,
-          });
-        }
-      }
-      if (settings?.campaign_alerts !== false) {
-        const completed = (campaignResult.data ?? []).filter((item) => item.status === "Completed");
-        for (const campaign of completed.slice(0, 3)) {
-          items.push({
-            id: `campaign-${campaign.id}`,
-            icon: CheckCircle2,
-            iconColor: "text-emerald-600",
-            iconBg: "bg-emerald-50",
-            message: `${campaign.name} was completed.`,
-            time: "Campaign update",
-            unread: true,
-          });
-        }
-      }
-      if (settings?.team_alerts !== false) {
-        const blocked = blockedResult.data ?? [];
-        if (blocked.length > 0) {
-          items.push({
-            id: `blocked-${blocked.length}`,
-            icon: Bell,
-            iconColor: "text-[#6D28D9]",
-            iconBg: "bg-purple-50",
-            message: `${blocked.length} protected contact${blocked.length === 1 ? "" : "s"} added to the suppression list.`,
-            time: "Workspace protection",
-            unread: true,
-          });
+        for (const queueItem of (queueResult.data ?? []) as QueueItemRecord[]) {
+          if (queueItem.status === "Failed") {
+            items.push({
+              id: `queue-${queueItem.id}`,
+              icon: AlertTriangle,
+              iconColor: "text-red-600",
+              iconBg: "bg-red-50",
+              message: `${queueItem.recipient}'s email failed delivery.`,
+              time: formatActivityTime(queueItem.sent_at ?? queueItem.created_at),
+              unread: true,
+            });
+          }
         }
       }
       setNotifications(items);
@@ -102,10 +91,24 @@ export function NotificationBell() {
 
     void loadNotifications();
     const interval = window.setInterval(() => void loadNotifications(), 30000);
+    const channel = supabase
+      .channel(`notification-bell-${crypto.randomUUID()}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "queue_items" },
+        () => void loadNotifications()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "drafts" },
+        () => void loadNotifications()
+      )
+      .subscribe();
 
     return () => {
       active = false;
       window.clearInterval(interval);
+      void supabase.removeChannel(channel);
     };
   }, []);
 

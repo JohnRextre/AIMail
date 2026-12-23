@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/FadeIn";
+import { BrandLogo } from "@/components/BrandLogo";
 
 const INITIAL_SUBJECT =
   "Custom Website & Software Solutions for Your Business";
@@ -96,12 +97,7 @@ export function HeroSection() {
               {/* Card Header */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4">
                 <div className="flex items-center gap-2.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/Glossy%20Violet%20aeMAIL%20Wordmark.png"
-                    alt="aeMAIL"
-                    className="h-5 w-auto rounded object-contain"
-                  />
+                  <BrandLogo size="sm" />
                   <span className="h-3.5 w-px bg-[#E2E8F0]" aria-hidden="true" />
                   <span
                     className={`inline-flex h-2.5 w-2.5 rounded-full ${
